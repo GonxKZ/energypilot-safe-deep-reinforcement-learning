@@ -1,0 +1,72 @@
+"""Components found by reading a package, so that adding one never edits a shared file.
+
+A module that offers something declares ``COMPONENT = Component("name", SettingsClass, factory)``. Nothing else is
+needed: the command line, the experiment files and the tests see it as soon as the file exists.
+"""
+
+import importlib
+import importlib.util
+import pkgutil
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, cast
+
+from pydantic import BaseModel, ConfigDict, JsonValue
+
+
+class MissingData(Exception):
+    """A component needs files that are not on this machine. The message names them and the order that brings them."""
+
+
+class Settings(BaseModel):
+    """Base of every configuration: an unknown key is an error and nothing changes after validation."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+@dataclass(frozen=True, slots=True)
+class Component[P: Settings, T]:
+    name: str
+    settings: type[P]
+    build: Callable[[P], T]
+
+    def make(self, raw: Mapping[str, JsonValue]) -> T:
+        return self.build(self.settings.model_validate(raw))
+
+
+def discover(package: str) -> dict[str, Component[Settings, Any]]:
+    """Import every public module of ``package`` and index its COMPONENT by name. A package nobody wrote offers none."""
+    if importlib.util.find_spec(package) is None:
+        return {}
+    found: dict[str, Component[Settings, Any]] = {}
+    files: dict[str, str] = {}
+    for module in pkgutil.iter_modules(importlib.import_module(package).__path__):
+        if module.name.startswith("_"):
+            continue
+        component = getattr(importlib.import_module(f"{package}.{module.name}"), "COMPONENT", None)
+        if component is None:
+            continue
+        typed = cast("Component[Settings, Any]", component)
+        if typed.name in found:
+            raise ValueError(f"two components of {package} are called {typed.name!r}: {files[typed.name]} and {module.name}.py")
+        found[typed.name] = typed
+        files[typed.name] = f"{module.name}.py"
+    for name, file in files.items():
+        expected = f"{name.replace('-', '_')}.py"
+        if file != expected:
+            raise ValueError(f"the component {name!r} of {package} is in {file} and has to be in {expected}")
+    return found
+
+
+class Choice(Settings):
+    """A component named in a configuration file."""
+
+    name: str
+    settings: dict[str, JsonValue] = {}
+
+    def make(self, package: str) -> Any:
+        """Build it. ``package`` is the folder that offers it, such as "energypilot.controllers"."""
+        found = discover(package)
+        if self.name not in found:
+            raise ValueError(f"{package} has no component called {self.name!r}; it has {', '.join(sorted(found)) or 'none'}")
+        return found[self.name].make(self.settings)
