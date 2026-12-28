@@ -12,7 +12,7 @@ El proyecto está empezando. Hoy funciona esto:
 - la cuenta de lo que cuesta cada control y de cuánto servicio deja sin dar;
 - las órdenes `demo`, `evaluate` y `components`.
 
-Faltan los datos de viviendas reales, el control predictivo, el filtro que hace cumplir los límites de cada casa y de la comunidad, los agentes y los informes. **Todavía no hay resultados**: los números de esta página salen de la comunidad inventada y solo enseñan cómo se usa el programa. Las preguntas del estudio y lo que haría rechazar cada hipótesis están en [docs/hipotesis.md](docs/hipotesis.md), escritos antes de entrenar nada.
+Faltan los datos de viviendas reales, el control predictivo, el filtro que hace cumplir los límites de cada casa y de la comunidad, los agentes y los informes. **Todavía no hay resultados**: los números de esta página salen de la comunidad inventada y solo enseñan cómo se usa el programa. Las preguntas del estudio y lo que haría rechazar cada hipótesis están en [docs/hipotesis.md](docs/hipotesis.md), escritos antes de entrenar nada. Allí se dice también que las cuatro viviendas reservadas para la prueba final se usaron antes en un ensayo, y que ninguno de sus números se publica.
 
 ## Probarlo
 

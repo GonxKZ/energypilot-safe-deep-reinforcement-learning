@@ -16,7 +16,7 @@ class RewardSettings(Settings):
     service_price: NonNegativeFloat = 5.0  # for each kWh that a device or a home missed
     correction_weight: NonNegativeFloat = 0.1  # for the squared distance between request and execution
     carbon_price: NonNegativeFloat = 0.0  # for each kg of CO2
-    ramp_price: NonNegativeFloat = 0.0  # for each kW that the meter moves from one row to the next
+    ramp_price: NonNegativeFloat = 0.0  # for each kW that the meter moves from the row before, and each hour of the row
 
 
 def paid(flows: Flows, net_kw: Floats) -> Floats:

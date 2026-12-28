@@ -105,21 +105,23 @@ Se mide en dinero, por casa y por fila. Con $F(n)=p^{+}\max(n,0)-p^{-}\max(-n,0)
 
 ```math
 \begin{aligned}
-r_b={}&\underbrace{\Delta\,[F(\ell_b-g_b)-F(n_b)]}_{\texttt{energy}}\;\underbrace{-\,c_w\,\Delta\,|a^{\text{bat}}_b|}_{\texttt{wear}}\;\underbrace{-\,w_p\,\sigma\,\big[\max(n_b,\underline M)-\max(M_b,\underline M)\big]^{+}}_{\texttt{peak}}\\
-&\underbrace{-\,c_s\,(\text{falta}_b+\text{no servida}_b)}_{\texttt{service}}\;\underbrace{-\,w\,\Big\lVert \tfrac{p_b-a_b}{P_b}\Big\rVert^2}_{\texttt{correction}}
+r_b={}&\underbrace{\Delta\,[F(\ell_b-g_b)-F(n_b)]}_{\texttt{energy}}\;\underbrace{-\,c_w\,\Delta\,\Big(|a^{\text{bat}}_b|+\sum_d[-a_{b,d}]^{+}\Big)}_{\texttt{wear}}\\
+&\underbrace{-\,w_p\,\sigma\,\big[\max(n_b,\underline M)-\max(M_b,\underline M)\big]^{+}}_{\texttt{peak}}\;\underbrace{-\,c_s\,(\text{falta}_b+\text{no servida}_b)}_{\texttt{service}}\\
+&\underbrace{-\,w\,\Big\lVert \tfrac{p_b-a_b}{P_b}\Big\rVert^2}_{\texttt{correction}}\;\underbrace{-\,c_c\,\chi\,\Delta\,[\max(n_b,0)-\max(\ell_b-g_b,0)]}_{\texttt{carbon}}\;\underbrace{-\,c_r\,\Delta\,|n_b-n_b^{\text{ant}}|}_{\texttt{ramp}}
 \end{aligned}
 ```
 
-| Parte | Qué cuenta | De dónde sale su precio |
+| Parte | Qué cuenta | Precio |
 |---|---|---|
 | `energy` | lo que se ahorra frente a la misma fila sin mover nada | la tarifa del banco |
-| `wear` | cada kWh que entra o sale de la batería, y lo que un coche devuelve | `wear_price` ($c_w$), del banco |
-| `peak` | lo que sube el pico del periodo por encima del mínimo que siempre se paga | `peak_price` ($w_p$), `peak_floor_kw` ($\underline M$) y `peak_share` ($\sigma$, la parte del mes que dura el periodo), del banco |
-| `service` | la energía que le faltó a un aparato al irse, o a la casa en un corte | `service_price` ($c_s$) |
-| `correction` | la distancia entre lo pedido ($p_b$) y lo ejecutado ($a_b$), en partes de la potencia nominal ($P_b$) | `correction_weight` ($w$) |
-| `carbon` | el CO₂ de lo que se compra de más o de menos | `carbon_price`, cero por defecto |
-| `ramp` | lo que cambia el contador de una fila a otra | `ramp_price`, cero por defecto |
+| `wear` | cada kWh que entra o sale de la batería, y lo que un coche devuelve | `wear_price` ($c_w$), del banco; en la comunidad inventada, 0,06 por kWh |
+| `peak` | lo que sube el pico del periodo por encima del mínimo que siempre se paga | `peak_price` ($w_p$), `peak_floor_kw` ($\underline M$) y `peak_share` ($\sigma$, la parte del mes que dura el periodo), del banco; en la comunidad inventada, 4,81 por kW y mes, con un mínimo de 2,5 kW |
+| `service` | la energía que le faltó a un aparato al irse, o a la casa en un corte | `service_price` ($c_s$), 5 por kWh |
+| `correction` | la distancia entre lo pedido ($p_b$) y lo ejecutado ($a_b$), en partes de la potencia nominal ($P_b$) | `correction_weight` ($w$), 0,1 |
+| `carbon` | el CO₂ de lo que se compra de más o de menos, con $\chi$ los kg de cada kWh (`co2_kg`) | `carbon_price` ($c_c$), 0 por kg |
+| `ramp` | lo que cambia el contador desde la fila anterior, en la que marcó $n_b^{\text{ant}}$ | `ramp_price` ($c_r$), 0 por kW y hora |
 
+- Los cuatro últimos precios son ajustes de la recompensa (`RewardSettings`), y la tabla da el que tienen si nadie los cambia. Con un precio de cero, `carbon` y `ramp` no cuentan.
 - El pico se cobra según sube. Las partes de un periodo suman el precio por lo que subió su pico, y cada fila paga lo suyo.
 - Quien pide algo que se puede ejecutar no paga `correction`.
 - Los precios del pico y del desgaste **están en el banco** y no en los ajustes de la recompensa. Así, la recompensa, las métricas y todos los controles cobran lo mismo, también con una tarifa que no cobra el pico.

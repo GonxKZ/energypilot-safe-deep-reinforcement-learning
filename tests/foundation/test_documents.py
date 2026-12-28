@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from energypilot.outcomes.reward import RewardSettings
 from energypilot.registry import FOLDERS
+from energypilot.scenarios.synthetic import SyntheticSettings
 from tests.conftest import Order
 from tests.foundation.test_imports import SOURCE, imported
 
@@ -84,6 +86,17 @@ def test_the_formulation_uses_the_names_of_the_code() -> None:
 
     assert {"battery_kwh", "Order", "limits()", "service_kwh", "request_kwh", "correction"} <= names
     assert [name for name in sorted(names) if not exists(name)] == []
+
+
+def test_the_formulation_tells_the_usual_value_of_every_price() -> None:
+    lines = (ROOT / "docs" / "formulacion.md").read_text().splitlines()
+    community = SyntheticSettings()
+    usual = {name: getattr(community, name) for name in ("wear_price", "peak_price", "peak_floor_kw")}
+
+    for name, value in (usual | RewardSettings().model_dump()).items():
+        number = f"{value:g}".replace(".", ",")
+        told = [line for line in lines if f"`{name}`" in line and re.search(rf"(?<![\d,]){number}(?![\d,])", line)]
+        assert told, f"{name} is {number}, and the document does not say so"
 
 
 def test_a_name_that_the_code_does_not_have_is_told() -> None:
