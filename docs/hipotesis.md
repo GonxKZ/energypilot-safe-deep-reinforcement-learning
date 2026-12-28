@@ -20,7 +20,9 @@ Todos juegan las mismas series, con la misma energía inicial, la misma batería
 - **empata** si el intervalo cabe entero en ±2 %;
 - en otro caso, **no se sabe**.
 
-El intervalo es el más ancho de dos. Uno mira cuánto cambia el resultado entre semillas, que son entrenamientos repetidos con otro azar. El otro sortea a la vez semillas y semanas, porque diez semillas que juegan las mismas semanas no dicen qué pasaría en otras. Un control que no cumple va por detrás de uno que cumple, cueste lo que cueste. Cumplir es no pasarse del presupuesto de servicio ni dejar en lo ejecutado un exceso que se podía evitar.
+El intervalo es el más ancho de dos. El primero mide cuánto cambia el resultado entre semillas, que son entrenamientos repetidos con otro azar. El segundo sortea muchas veces, con repetición, las semillas y los tramos de tiempo (los meses de 2022), porque diez semillas que juegan los mismos meses no dicen qué pasaría en otros. Para hablar de viviendas o de climas nuevos se sortean comunidades en lugar de tramos. Las reglas, el MPC y el mejor plan no se entrenan, así que entre ellos solo cuenta el segundo.
+
+Un control que no cumple va por detrás de uno que cumple, cueste lo que cueste. Cumplir es no pasarse del presupuesto de servicio ni dejar en lo ejecutado un exceso que se podía evitar.
 
 ## Las hipótesis
 
@@ -56,4 +58,4 @@ La última columna es el estudio que contesta cada una: `references` compara reg
 
 Antes de repartir los datos en entrenamiento, validación y prueba se hizo un ensayo con las viviendas de 2022 de CityLearn. Entre ellas estaban las cuatro que ahora son de prueba (2, 4, 8 y 16). Con ese ensayo se eligieron la forma de la acción y los límites de 5,75 kW por casa y 14 kW para las cuatro. Ninguno de sus números se publica como resultado. La forma de la acción se volverá a comparar con validación, y los límites se probarán con otros valores usando solo entrenamiento.
 
-El ensayo también deja dos pistas en contra de lo que aquí se espera. En el caso fácil, solo con baterías, SAC llegó a la altura del MPC, así que H2 puede caer. Y en Flandes el mejor plan tenía más por ganar a 15 minutos que por horas, así que H12 también.
+Los ensayos previos dejan dos pistas en contra de lo que aquí se espera. En el caso fácil, solo con baterías, SAC llegó a la altura del MPC, así que H2 puede caer. Y en Flandes el mejor plan tenía más por ganar a 15 minutos que por horas, así que H12 también.

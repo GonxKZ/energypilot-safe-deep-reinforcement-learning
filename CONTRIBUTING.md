@@ -48,7 +48,7 @@ COMPONENT = Component("night-charge", Settings, lambda _: Night())
 Con el archivo en su sitio, `energypilot components` lo lista y `tests/contracts/` lo comprueba: formas, tipos, valores finitos, que un episodio nuevo no altere a los demás y que ningún control use el futuro. Las comprobaciones se pueden llamar también desde otra prueba, por ejemplo para pasarle a un control ajustes que no son los normales:
 
 ```python
-check_controller(MyControl(horizon=48), bank=community(), forecaster=Persistence)
+check_controller(MyControl(horizon=48))
 ```
 
 ## Añadir una configuración
