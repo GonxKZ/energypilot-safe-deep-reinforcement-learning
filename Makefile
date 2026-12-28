@@ -7,7 +7,7 @@ SHELL := bash
 RUN := uv run --no-sync
 AUDIT := uv run --locked --only-group security
 
-# Programs that uv.lock does not have, by the digest of their image. They only read, and only Trivy needs the network.
+# Programs that uv.lock does not have, by the digest of their image. They only read.
 ACTIONLINT := rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 GITLEAKS := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 HADOLINT := hadolint/hadolint:v2.17.0@sha256:fcfb13bca1f605f3eb57d6afe57feb3451d1d4cbdfee1d3bdeeb3e7275b0f569
@@ -18,6 +18,8 @@ TRIVY := aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7
 GIT := $(shell git rev-parse --path-format=absolute --git-common-dir)
 BOX := docker run --rm --memory 3g --volume "$(CURDIR):$(CURDIR):ro" --volume "$(GIT):$(GIT):ro" --workdir "$(CURDIR)"
 OFFLINE := $(BOX) --network none
+# Trivy tells its maker how it is used, unless it is told not to. The network brings it the list of known faults.
+SCAN := $(BOX) --env TRIVY_DISABLE_TELEMETRY=true --env TRIVY_SKIP_VERSION_CHECK=true $(TRIVY)
 
 .PHONY: help
 help: ## Tell what there is
@@ -59,7 +61,7 @@ image: ## Build the image, run the demo in it without network and look for known
 	docker run --rm --network none --memory 1g energypilot
 	mkdir -p build
 	docker save --output build/image.tar energypilot
-	$(BOX) $(TRIVY) image --quiet --scanners vuln,secret --ignore-unfixed --exit-code 1 --input build/image.tar
+	$(SCAN) image --quiet --scanners vuln,secret --ignore-unfixed --exit-code 1 --input build/image.tar
 	rm build/image.tar
 
 .PHONY: security
@@ -81,11 +83,11 @@ advisories: ## Known faults of the dependencies, and unsafe configuration
 # PyPI does not know the versions that end in +cpu, so pip-audit is asked for the same PyTorch without the suffix.
 	uv export --locked --quiet --all-groups --extra cpu --no-emit-project --no-hashes | sed 's/+cpu//' > build/requirements.txt
 	$(AUDIT) pip-audit --strict --no-deps --disable-pip --requirement build/requirements.txt
-	$(BOX) $(TRIVY) fs --quiet --scanners vuln,misconfig --include-dev-deps --skip-dirs .venv --exit-code 1 .
+	$(SCAN) fs --quiet --scanners vuln,misconfig --include-dev-deps --skip-dirs .venv --exit-code 1 .
 
 .PHONY: licences
 licences: ## Licences that nobody has read, among what `make setup` installs
-	$(BOX) $(TRIVY) --config .github/trivy.yaml rootfs --quiet --scanners license --exit-code 1 .venv
+	$(SCAN) --config .github/trivy.yaml rootfs --quiet --scanners license --exit-code 1 .venv
 
 .PHONY: workflows
 workflows: ## Mistakes and wide permissions in the workflows and the Dockerfile

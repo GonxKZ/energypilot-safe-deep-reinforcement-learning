@@ -20,4 +20,4 @@ Un componente es código de Python que se ejecuta al descubrirlo. No copies en `
 
 Cada comparación guarda en `runs/` la orden tal como se escribió, con sus rutas, y el modelo del procesador y de las tarjetas gráficas. Git no sube esa carpeta. Si vas a publicar una, mira antes su `manifest.json`.
 
-Cada PR pasa por Gitleaks (contraseñas en el historial), Bandit y Semgrep (código peligroso), pip-audit y Trivy (dependencias con fallos conocidos y licencias), y actionlint, zizmor y Hadolint (flujos de trabajo e imagen). También se ejecutan cada semana, porque aparecen avisos nuevos aunque aquí no cambie nada. `make security` hace lo mismo en local.
+Cada PR pasa por Gitleaks (contraseñas en el historial), Bandit y Semgrep (código peligroso), pip-audit y Trivy (dependencias con fallos conocidos y licencias), y actionlint, zizmor y Hadolint (flujos de trabajo e imagen). También se ejecutan cada semana, porque aparecen avisos nuevos aunque aquí no cambie nada. `make security` hace lo mismo en local. Trivy y Semgrep cuentan a sus autores cómo se usan si no se les dice que no; aquí van con ese aviso apagado.
