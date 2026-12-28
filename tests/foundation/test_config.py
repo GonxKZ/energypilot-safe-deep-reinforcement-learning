@@ -109,9 +109,18 @@ def test_every_mistake_is_told_at_once(written: Path) -> None:
     ]
 
 
-def test_a_file_that_is_not_there_is_told_by_its_name(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError, match=r"nothing\.yaml.*No such file"):
+def test_a_file_that_cannot_be_read_is_told_by_its_name(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError) as error:
         load(tmp_path / "nothing.yaml", Match)
+    assert str(error.value) == f"{tmp_path}/nothing.yaml: No such file or directory"
+
+    with pytest.raises(ConfigError) as error:
+        load(tmp_path, Match)
+    assert str(error.value) == f"{tmp_path}: Is a directory"
+
+    (tmp_path / "old.yaml").write_bytes("home: Peñíscola".encode("latin-1"))
+    with pytest.raises(ConfigError, match=r"old\.yaml: 'utf-8' codec can't decode"):
+        load(tmp_path / "old.yaml", Match)
 
 
 def test_a_file_can_hold_a_single_component(written: Path) -> None:

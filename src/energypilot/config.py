@@ -56,7 +56,9 @@ def _checked[T](path: Path, validate: Callable[[Any], T]) -> T:
 def _read(path: Path) -> Any:
     try:
         text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as error:
+    except OSError as error:
+        raise ConfigError(f"{path}: {error.strerror}") from error
+    except UnicodeDecodeError as error:
         raise ConfigError(f"{path}: {error}") from error
     try:
         _look_over(path, yaml.compose(text, Loader=yaml.SafeLoader))
