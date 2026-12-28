@@ -40,6 +40,11 @@ def test_it_does_not_run_as_root(box: Box) -> None:
 
 
 @pytest.mark.integration
+def test_it_also_runs_where_nothing_can_be_written(box: Box, order: Order) -> None:
+    assert box("--read-only") == order("demo")[1]
+
+
+@pytest.mark.integration
 def test_the_physics_is_already_compiled(box: Box) -> None:
     told = [line for line in box("--env", "NUMBA_DEBUG_CACHE=1").splitlines() if line.startswith("[cache]")]
 

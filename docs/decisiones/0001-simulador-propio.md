@@ -25,7 +25,7 @@ Dos detalles no se deducen de las ecuaciones:
 
 - La física vive en un solo archivo, que usan el entrenamiento, la evaluación y los límites de la capa de seguridad.
 - La versión de CityLearn queda fijada. Si se cambia, la prueba dice si sus ecuaciones han cambiado.
-- La primera ejecución en un ordenador tarda más que las siguientes, porque numba compila el núcleo y lo guarda. La imagen de Docker ya lo lleva compilado.
+- La primera ejecución en un ordenador tarda más que las siguientes, porque numba compila el núcleo y lo guarda. La imagen de Docker ya lo lleva compilado. Donde no se puede escribir, como en un contenedor con `--read-only`, se compila cada vez.
 - Los coches y los aparatos usan una ecuación más sencilla, `η·p·Δ` hasta su capacidad, que se comprueba con cuentas hechas a mano.
 
 ## Lo que se descartó
