@@ -3,7 +3,7 @@
 import numpy as np
 
 from energypilot.contracts.arrays import Ints
-from energypilot.contracts.control import Controller, Oracle, Outlook, Plan
+from energypilot.contracts.control import Controller, Oracle, Order, Outlook, Plan, View
 from energypilot.contracts.safety import SafetyLayer
 from energypilot.contracts.scenario import ScenarioBank
 from energypilot.registry import Choice
@@ -38,3 +38,28 @@ class Replay:
 
 
 _oracle: type[Oracle] = Replay
+
+
+class Scripted:
+    """Asks every home for the same powers, written row by row: (battery, car) in kW."""
+
+    name = "scripted"
+    causal = True
+
+    def __init__(self, script: list[tuple[float, float]]) -> None:
+        self._script = script
+        self._row = 0
+
+    def reset(self, copies: Ints, seed: int) -> None:
+        self._row = 0
+
+    def act(self, view: View) -> Order:
+        battery, car = self._script[self._row]
+        self._row += 1
+        power = np.full(view.batteries.stored_kwh.shape, battery)
+        device = np.zeros(view.devices.plugged.shape)
+        device[..., 0] = car
+        return Order(battery_low_kw=power, battery_high_kw=power, device_kw=device, trusted=np.ones(view.row.shape, np.bool_))
+
+
+_control: type[Controller] = Scripted
