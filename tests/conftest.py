@@ -9,10 +9,13 @@ from pathlib import Path
 import pytest
 from hypothesis import settings
 
+from energypilot.cli import main
+
 # The first example compiles the physics, which takes seconds. In CI, Hypothesis already works without this limit.
 settings.register_profile("default", settings.get_profile("default"), deadline=None)
 
 type Offer = Callable[[str, str, str], None]
+type Order = Callable[..., tuple[int, str, str]]
 
 
 @pytest.fixture
@@ -41,6 +44,20 @@ def offer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Offer]:
             del sys.modules[name]
             if parent is not None and hasattr(parent, name.rpartition(".")[2]):
                 delattr(parent, name.rpartition(".")[2])
+
+
+@pytest.fixture
+def order(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Order:
+    """Give an order as from a terminal, ``order("demo")``, and get its exit code, its output and its errors."""
+
+    def run(*words: str) -> tuple[int, str, str]:
+        monkeypatch.setattr(sys, "argv", ["energypilot", *words])
+        with pytest.raises(SystemExit) as end:
+            main()
+        output, errors = capsys.readouterr()
+        return int(end.value.code or 0), output, errors
+
+    return run
 
 
 def _extend(monkeypatch: pytest.MonkeyPatch, package: str, folder: Path) -> None:

@@ -1,0 +1,35 @@
+"""The command ``energypilot``. Its orders are the modules of ``commands``: a new file there is a new order."""
+
+import importlib
+import pkgutil
+import sys
+from typing import NoReturn
+
+import typer
+
+from energypilot import commands
+from energypilot.config import ConfigError
+from energypilot.registry import MissingData
+
+
+def main() -> None:
+    """Exit codes: 0 if all went well, 2 if the order or its configuration are wrong and 1 for any other failure."""
+    app = typer.Typer(
+        help="Compare controls for simulated energy communities.",
+        no_args_is_help=True,
+        add_completion=False,
+        pretty_exceptions_enable=False,
+    )
+    for module in pkgutil.iter_modules(commands.__path__):
+        importlib.import_module(f"{commands.__name__}.{module.name}").register(app)
+    try:
+        app()
+    except ConfigError as error:
+        _stop(error, 2)
+    except (MissingData, OSError) as error:
+        _stop(error, 1)
+
+
+def _stop(error: Exception, code: int) -> NoReturn:
+    typer.echo(f"error: {error}", err=True)
+    sys.exit(code)

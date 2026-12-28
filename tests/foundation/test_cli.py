@@ -1,0 +1,88 @@
+"""What a person sees when something goes wrong, and the codes that a script can trust."""
+
+from pathlib import Path
+
+import pytest
+
+from tests.conftest import Offer, Order
+
+BROKEN = """
+from energypilot.registry import Component, MissingData, Settings
+
+def build(settings):
+    raise {error}
+
+COMPONENT = Component("broken", Settings, build)
+"""
+
+
+@pytest.fixture
+def match(tmp_path: Path) -> Path:
+    path = tmp_path / "match.yaml"
+    path.write_text("""
+scenario: { name: broken }
+forecaster: { name: persistence }
+controllers: [{ name: idle }]
+safety: { name: boxes }
+""")
+    return path
+
+
+@pytest.mark.parametrize("command", ["demo", "components", "evaluate"])
+def test_an_invalid_configuration_ends_with_2_and_the_path_of_the_key(order: Order, match: Path, command: str) -> None:
+    code, told, errors = order(command, "--config", str(match))
+
+    assert code == 2
+    assert told == ""
+    assert errors.startswith(
+        f"error: {match}: scenario.name: energypilot.scenarios has no component called 'broken'; it has synthetic"
+    )
+
+
+def test_every_line_of_a_message_is_kept(order: Order, match: Path) -> None:
+    match.write_text(match.read_text() + "sed: 1\n")
+
+    assert len(order("evaluate", "--config", str(match))[2].splitlines()) == 2
+
+
+def test_missing_data_ends_with_1_and_says_how_to_get_them(order: Order, offer: Offer, match: Path) -> None:
+    offer("scenarios", "broken.py", BROKEN.format(error="MissingData('data/x.csv is missing: run energypilot data fetch x')"))
+
+    assert order("evaluate", "--config", str(match)) == (1, "", "error: data/x.csv is missing: run energypilot data fetch x\n")
+
+
+def test_a_folder_that_cannot_be_written_ends_with_1_and_its_name(order: Order, tmp_path: Path) -> None:
+    (tmp_path / "taken").write_text("this is a file")
+
+    code, _, errors = order("demo", "--output", str(tmp_path / "taken"))
+
+    assert code == 1
+    assert str(tmp_path / "taken") in errors
+
+
+def test_a_fault_of_the_program_keeps_its_traceback(order: Order, offer: Offer, match: Path) -> None:
+    offer("scenarios", "broken.py", BROKEN.format(error="ZeroDivisionError('a bug')"))
+
+    with pytest.raises(ZeroDivisionError, match="a bug"):
+        order("evaluate", "--config", str(match))
+
+
+@pytest.mark.parametrize("words", [["fly"], ["demo", "--fast"], ["evaluate"]])
+def test_an_order_that_does_not_exist_ends_with_2(order: Order, words: list[str]) -> None:
+    assert order(*words)[0] == 2
+
+
+def test_the_help_tells_every_order(order: Order) -> None:
+    code, told, _ = order("--help")
+
+    assert code == 0
+    for command in ("components", "demo", "evaluate"):
+        assert command in told
+
+
+@pytest.mark.parametrize("command", ["components", "demo", "evaluate"])
+def test_every_order_takes_a_configuration_and_a_folder(order: Order, command: str) -> None:
+    _, told, _ = order(command, "--help")
+
+    assert "--config" in told
+    assert "--output" in told

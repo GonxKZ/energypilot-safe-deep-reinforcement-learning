@@ -13,6 +13,19 @@ from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
+FOLDERS = (
+    "scenarios",
+    "forecasting",
+    "controllers",
+    "oracles",
+    "safety",
+    "agents",
+    "metrics",
+    "estimation",
+    "sources",
+    "studies",
+)
+
 
 class MissingData(Exception):
     """A component needs files that are not on this machine. The message names them and the order that brings them."""
@@ -56,6 +69,11 @@ def discover(package: str) -> dict[str, Component[Settings, Any]]:
         if file != expected:
             raise ValueError(f"the component {name!r} of {package} is in {file} and has to be in {expected}")
     return found
+
+
+def catalog() -> dict[str, dict[str, Component[Settings, Any]]]:
+    """Every component there is, by folder. Those that nobody has written yet are empty."""
+    return {folder: discover(f"energypilot.{folder}") for folder in FOLDERS}
 
 
 class Choice(Settings):
