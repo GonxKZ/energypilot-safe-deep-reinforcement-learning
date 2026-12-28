@@ -16,14 +16,14 @@ Faltan los datos de viviendas reales, el control predictivo, el filtro que hace 
 
 ## Probarlo
 
-Hacen falta Linux, Git y [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.9.30 o posterior, que instala la versión de Python que toca y las dependencias (unos 280 MB). No hace falta GPU.
+Hacen falta Linux, Git y [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.9.30 o posterior, que instala la versión de Python que toca y las dependencias: unos 280 MB de descarga, que ocupan 860 MB en el disco. No hace falta GPU.
 
 ```bash
 git clone https://github.com/GonxKZ/energypilot-safe-deep-reinforcement-learning.git
 cd energypilot-safe-deep-reinforcement-learning
 ```
 
-La demostración compara las dos reglas durante una semana en cuatro comunidades inventadas:
+La demostración compara las dos reglas durante una semana en cuatro comunidades inventadas. La primera vez tarda más que las siguientes, porque compila la física y la guarda:
 
 ```console
 $ uv run energypilot demo
