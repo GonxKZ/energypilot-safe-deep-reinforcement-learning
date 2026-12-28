@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from energypilot.commands.demo import DEMO
+from energypilot.commands.demo import usual
 from energypilot.commands.evaluate import Evaluation
 from energypilot.config import load
 from tests.conftest import Order
@@ -55,7 +55,7 @@ def test_it_needs_nothing_and_always_says_the_same(tmp_path: Path) -> None:
 
 
 def test_its_file_and_its_code_say_the_same() -> None:
-    assert load(ROOT / "configs" / "demo.yaml", Evaluation) == DEMO
+    assert load(ROOT / "configs" / "demo.yaml", Evaluation) == usual()
 
 
 def test_it_can_play_another_configuration(order: Order, tmp_path: Path) -> None:

@@ -59,6 +59,30 @@ def test_missing_data_ends_with_1_and_says_how_to_get_them(order: Order, offer: 
     assert order("evaluate", "--config", str(match)) == (1, "", "error: data/x.csv is missing: run energypilot data fetch x\n")
 
 
+LAZY = "from energypilot.registry import *\nCOMPONENT = Component({name!r}, Settings, lambda _: None)"
+
+
+@pytest.mark.parametrize("words", [["demo"], ["components"], ["evaluate", "--config", "configs/demo.yaml"]])
+def test_two_files_with_the_same_component_are_told_whatever_the_order(
+    order: Order, offer: Offer, monkeypatch: pytest.MonkeyPatch, words: list[str]
+) -> None:
+    monkeypatch.chdir(Path(__file__).parents[2])
+    offer("controllers", "lazy.py", LAZY.format(name="idle"))
+
+    assert order(*words) == (1, "", "error: two components of energypilot.controllers are called 'idle': idle.py and lazy.py\n")
+
+
+def test_a_component_in_a_file_with_another_name_does_not_spoil_the_help(order: Order, offer: Offer) -> None:
+    offer("controllers", "lazy.py", LAZY.format(name="sleepy"))
+
+    assert order("components") == (
+        1,
+        "",
+        "error: the component 'sleepy' of energypilot.controllers is in lazy.py and has to be in sleepy.py\n",
+    )
+    assert order("--help")[0] == 0
+
+
 def test_a_folder_that_cannot_be_written_ends_with_1_and_its_name(order: Order, tmp_path: Path) -> None:
     (tmp_path / "taken").write_text("this is a file")
 

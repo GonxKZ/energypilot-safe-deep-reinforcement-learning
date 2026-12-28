@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from energypilot.registry import Choice, Settings, discover
+from energypilot.registry import Choice, ComponentError, Settings, discover
 
 COMPONENT = """
 from energypilot.registry import Component, Settings
@@ -54,14 +54,14 @@ def test_two_components_with_the_same_name_are_an_error_that_names_both_files(sh
     (shop / "dark_red.py").write_text(COMPONENT.format(name="red"))
     (shop / "red.py").write_text(COMPONENT.format(name="red"))
 
-    with pytest.raises(ValueError, match=r"'red'.*dark_red\.py.*red\.py"):
+    with pytest.raises(ComponentError, match=r"'red'.*dark_red\.py.*red\.py"):
         discover("shop")
 
 
 def test_a_file_that_is_not_called_like_its_component_is_an_error(shop: Path) -> None:
     (shop / "blue.py").write_text(COMPONENT.format(name="dark-blue"))
 
-    with pytest.raises(ValueError, match=r"'dark-blue'.*blue\.py.*dark_blue\.py"):
+    with pytest.raises(ComponentError, match=r"'dark-blue'.*blue\.py.*dark_blue\.py"):
         discover("shop")
 
 

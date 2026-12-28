@@ -9,7 +9,7 @@ import typer
 
 from energypilot import commands
 from energypilot.config import ConfigError
-from energypilot.registry import MissingData
+from energypilot.registry import ComponentError, MissingData
 
 
 def main() -> None:
@@ -27,7 +27,7 @@ def main() -> None:
         app()
     except ConfigError as error:
         _stop(error, 2)
-    except (MissingData, OSError) as error:
+    except (ComponentError, MissingData, OSError) as error:
         _stop(error, 1)
 
 

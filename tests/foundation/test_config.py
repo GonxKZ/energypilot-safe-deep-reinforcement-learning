@@ -141,12 +141,6 @@ def test_an_infinite_setting_is_told_by_the_path_of_its_key(written: Path, offer
     assert told == "controllers[0].settings.price: Input should be a finite number"
 
 
-def test_two_files_with_the_same_component_are_told_from_the_command_line_too(written: Path, offer: Offer) -> None:
-    offer("controllers", "lazy.py", "from energypilot.registry import *\nCOMPONENT = Component('idle', Settings, lambda _: None)")
-
-    assert "two components of energypilot.controllers are called 'idle'" in refused(written, "controllers: [{ name: idle }]")
-
-
 def test_folders_come_from_the_environment_or_stay_under_the_working_directory(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ENERGYPILOT_DATA", "/somewhere/data")
     monkeypatch.setenv("ENERGYPILOT_RUNS", "/somewhere/runs")

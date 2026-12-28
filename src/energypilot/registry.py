@@ -31,6 +31,10 @@ class MissingData(Exception):
     """A component needs files that are not on this machine. The message names them and the order that brings them."""
 
 
+class ComponentError(Exception):
+    """Two files offer the same component, or one of them is not called like what it offers."""
+
+
 class Settings(BaseModel):
     """Base of every configuration: an unknown key is an error, numbers are finite and nothing changes after validation."""
 
@@ -61,13 +65,14 @@ def discover(package: str) -> dict[str, Component[Settings, Any]]:
             continue
         typed = cast("Component[Settings, Any]", component)
         if typed.name in found:
-            raise ValueError(f"two components of {package} are called {typed.name!r}: {files[typed.name]} and {module.name}.py")
+            both = f"{files[typed.name]} and {module.name}.py"
+            raise ComponentError(f"two components of {package} are called {typed.name!r}: {both}")
         found[typed.name] = typed
         files[typed.name] = f"{module.name}.py"
     for name, file in files.items():
         expected = f"{name.replace('-', '_')}.py"
         if file != expected:
-            raise ValueError(f"the component {name!r} of {package} is in {file} and has to be in {expected}")
+            raise ComponentError(f"the component {name!r} of {package} is in {file} and has to be in {expected}")
     return found
 
 
