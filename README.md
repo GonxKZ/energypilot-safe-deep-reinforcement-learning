@@ -32,7 +32,7 @@ forecast persistence; safety layer boxes; seed 0
 
                            cost  service_kwh  request_kwh
 idle                      69.72         0.00        20.31
-self-consumption          49.90         0.00         0.00
+self-consumption          49.90         0.00         0.18
 
 Means per home and week:
   cost         energy, wear and peak, less what the battery keeps, in no currency
@@ -57,8 +57,8 @@ forecast persistence; safety layer boxes; seed 0
 
                                              cost  service_kwh  request_kwh
 idle                                        72.89         0.00        25.34
-self-consumption (charge=flat-out)          65.40         0.00         0.03
-self-consumption                            50.88         0.00         0.00
+self-consumption (charge=flat-out)          65.40         0.00        15.83
+self-consumption                            50.88         0.00         0.13
 ```
 
 Para probar otra cosa, copia [ese archivo](configs/evaluation/charging.yaml) y cámbialo. `uv run energypilot components` dice qué se puede escribir en él y con qué ajustes. Si una clave está mal, el programa lo dice antes de empezar, con la ruta de la clave, y termina con el código 2.

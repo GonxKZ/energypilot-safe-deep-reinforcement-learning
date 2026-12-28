@@ -1,5 +1,6 @@
 """What has to be true of any battery, car, demand and order. Hypothesis looks for the case that breaks it."""
 
+from dataclasses import replace
 from math import inf, nan
 
 import numpy as np
@@ -97,6 +98,31 @@ def test_no_order_makes_a_unit_ask_for_more_than_its_rated_power(simulator: Simu
     assert (np.abs(requested[..., 0]) <= bank.batteries.power_kw).all()
     assert (requested[..., 1:] <= bank.devices.import_kw).all()
     assert (requested[..., 1:] >= -bank.devices.export_kw).all()
+
+
+@given(communities(), orders())
+def test_only_a_charge_on_purpose_asks_for_more_than_the_equipment_can_do(simulator: Simulator, order: Order) -> None:
+    requested, limits = simulator.request(order), simulator.limits()
+    battery, most = requested[..., 0], limits.unit_high_kw[..., 0]
+
+    assert (requested >= limits.unit_low_kw).all()
+    assert (requested[..., 1:] <= limits.unit_high_kw[..., 1:]).all()
+    assert ((battery <= most) | (order.battery_low_kw > most)).all()
+
+
+@given(communities(), st.tuples(ANY_POWER, ANY_POWER))
+def test_with_a_free_battery_a_home_buys_and_sells_only_what_does_not_fit_in_it(
+    simulator: Simulator, devices: tuple[float, float]
+) -> None:
+    free = np.full((1, 1), inf)
+    order = replace(NOTHING, battery_low_kw=-free, battery_high_kw=free, device_kw=np.array([[devices]]))
+    limits = simulator.limits()
+
+    flows = simulator.advance(order, simulator.request(order))
+
+    battery = flows.unit_kw[..., 0]
+    assert ((flows.net_kw < MILLIWATT) | (battery < limits.unit_low_kw[..., 0] + MILLIWATT)).all()
+    assert ((flows.net_kw > -MILLIWATT) | (battery > limits.unit_high_kw[..., 0] - MILLIWATT)).all()
 
 
 @given(communities(), st.tuples(*[st.floats(0, 1)] * 3))

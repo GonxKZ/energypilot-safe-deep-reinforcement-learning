@@ -125,31 +125,27 @@ class BatchSimulator:
     def request(self, order: Order) -> Floats:
         """Power of every unit after following the meter. Does not change the state.
 
-        It is what the equipment would do with nobody watching the limits of the connection: an order that is not a number
-        moves nothing, a charger stays off below its least power, and no unit goes beyond its rated one.
+        It is what the equipment would do by itself, with nobody watching the limits of the connection. A device takes or
+        gives what it can, and the battery covers what is left with the energy it has. If it offered more, it would hide
+        what the devices ask for above those limits. Only a charge on purpose, with a floor above zero, counts whole even if
+        it does not fit. An order that is not a number moves nothing.
         """
-        bank, devices, g, t = self._bank, self._bank.devices, self._state.scenario, self._state.row
-        asked = np.where(np.isnan(order.device_kw), 0.0, order.device_kw)
-        asked = np.clip(asked, -devices.export_kw[g], devices.import_kw[g])
-        starts = (asked <= 0.0) | (asked >= devices.least_kw[g] - ROUNDING_KW)
-        device = np.where(devices.plugged[g, t] & starts, asked, 0.0)
-        balance = -(self._demand() + device.sum(-1))
+        devices, g = self._bank.devices, self._state.scenario
+        low, high = self._extremes()
+        device = np.clip(np.where(np.isnan(order.device_kw), 0.0, order.device_kw), low[..., 1:], high[..., 1:])
+        starts = (device <= 0.0) | (device >= devices.least_kw[g] - ROUNDING_KW)
+        device = np.where(starts, device, 0.0)
+        balance = np.clip(-(self._demand() + device.sum(-1)), low[..., 0], high[..., 0])
         battery = np.clip(balance, order.battery_low_kw, order.battery_high_kw)
-        rated = bank.batteries.power_kw[g]
-        battery = np.clip(np.where(np.isnan(battery), 0.0, battery), -rated, rated)
+        battery = np.clip(np.where(np.isnan(battery), 0.0, battery), low[..., 0], self._bank.batteries.power_kw[g])
         return np.concatenate([battery[..., None], device], -1)
 
     def limits(self) -> PowerLimits:
         state, bank, series, devices = self._state, self._bank, self._bank.series, self._bank.devices
         g, t, hours = state.scenario, state.row, bank.step_hours
-        battery_low, battery_high = np.zeros_like(state.battery_kwh), np.zeros_like(state.battery_kwh)
-        battery_extremes(self._equipment, hours, g, self._energies(), battery_low, battery_high)
+        low, high = self._extremes()
 
-        here, held, efficiency = devices.plugged[g, t], state.device_kwh, devices.efficiency[g]
-        most = np.clip((devices.capacity_kwh[g] - held) / (efficiency * hours), 0.0, devices.import_kw[g])
-        device_high = np.where(here & (most >= devices.least_kw[g] - ROUNDING_KW), most, 0.0)
-        device_low = np.where(here, -np.minimum(devices.export_kw[g], held * efficiency / hours), 0.0)
-
+        held, efficiency = state.device_kwh, devices.efficiency[g]
         rows_after = np.maximum(devices.declared_rows[g, t] - 1, 0)
         due = devices.target_kwh[g, t] - rows_after * devices.import_kw[g] * efficiency * hours  # to be stored after this row
         needed = np.where(due > held, (due - held) / efficiency, (np.maximum(due, 0.0) - held) * efficiency) / hours
@@ -157,9 +153,9 @@ class BatchSimulator:
 
         demand = self._demand()
         return PowerLimits(
-            unit_low_kw=np.concatenate([battery_low[..., None], device_low], -1),
-            unit_high_kw=np.concatenate([battery_high[..., None], device_high], -1),
-            deadline_low_kw=np.where(here, np.clip(needed, device_low, device_high), 0.0),
+            unit_low_kw=low,
+            unit_high_kw=high,
+            deadline_low_kw=np.where(devices.plugged[g, t], np.clip(needed, low[..., 1:], high[..., 1:]), 0.0),
             home_low_kw=-series.home_export_kw[g, t] - demand,
             home_high_kw=series.home_import_kw[g, t] - demand,
             community_low_kw=-series.community_export_kw[g, t] - demand.sum(-1),
@@ -210,6 +206,20 @@ class BatchSimulator:
     def _energies(self) -> Energies:
         """The same arrays of the state, so that the kernel moves them in place."""
         return Energies(self._state.battery_kwh, self._state.battery_full_kwh, self._state.device_kwh)
+
+    def _extremes(self) -> tuple[Floats, Floats]:
+        """Least and most power of every unit in this row, [N, B, U], with the energy that each one holds."""
+        state, devices, hours = self._state, self._bank.devices, self._bank.step_hours
+        g, held = state.scenario, state.device_kwh
+        copies, homes, kinds = held.shape
+        low, high = np.zeros((copies, homes, 1 + kinds)), np.zeros((copies, homes, 1 + kinds))
+        battery_extremes(self._equipment, hours, g, self._energies(), low, high)
+
+        here, efficiency = devices.plugged[g, state.row], devices.efficiency[g]
+        most = np.clip((devices.capacity_kwh[g] - held) / (efficiency * hours), 0.0, devices.import_kw[g])
+        low[..., 1:] = np.where(here, -np.minimum(devices.export_kw[g], held * efficiency / hours), 0.0)
+        high[..., 1:] = np.where(here & (most >= devices.least_kw[g] - ROUNDING_KW), most, 0.0)
+        return low, high
 
     def _demand(self) -> Floats:
         """Load minus sun of the row being decided, [N, B]. Only the equipment knows it."""

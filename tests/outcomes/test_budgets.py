@@ -1,14 +1,17 @@
 """What each budget counts, home by home, and what it must leave out."""
 
+from dataclasses import replace
 from itertools import pairwise
 
 import numpy as np
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
 from energypilot.contracts.arrays import Floats
+from energypilot.contracts.control import Controller
+from energypilot.contracts.safety import SafetyLayer
 from energypilot.contracts.scenario import ScenarioBank
 from energypilot.outcomes.budgets import Budgets, ServiceBudgets
 from energypilot.registry import Choice
@@ -68,11 +71,30 @@ def test_what_the_demand_exceeds_alone_is_nobody_s_fault() -> None:
     assert charging[0, :, REQUEST].tolist() == pytest.approx([1.0, 1.0])
 
 
-def test_the_request_counts_even_if_the_equipment_could_not_do_it() -> None:
+def test_a_charge_on_purpose_counts_even_if_the_equipment_could_not_do_it() -> None:
     full = homes(3.0, home_kw=5.0)
     full.batteries.start_kwh[:] = 10.0
 
     assert costs(full, (4.0, 0.0))[0, 0, REQUEST] == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize(
+    ("name", "settings"),
+    [("idle", {}), ("self-consumption", {"charge": "even"}), ("self-consumption", {"charge": "flat-out"})],
+)
+def test_a_rule_that_asks_for_nothing_impossible_uses_what_its_meters_read(name: str, settings: dict[str, JsonValue]) -> None:
+    """A battery that offered the energy it has not would hide what the cars ask for above the limits."""
+    bank: ScenarioBank = Choice(name="synthetic", settings={"scenarios": 4, "days": 7}).make("energypilot.scenarios")
+    rule: Controller = Choice(name=name, settings=settings).make("energypilot.controllers")
+    layer: SafetyLayer = Choice(name="boxes").make("energypilot.safety")
+
+    trace = run_episodes(BatchSimulator(bank, NoForecast(), 4), rule, layer)
+    asked = ServiceBudgets().costs(trace)[..., REQUEST]
+    read = ServiceBudgets().costs(replace(trace, requested_kw=trace.flows.unit_kw))[..., REQUEST]
+
+    assert not trace.ruling.distance_kw.any()
+    assert asked.sum() > 0
+    np.testing.assert_allclose(asked, read, atol=1e-9)
 
 
 def test_service_counts_what_is_missing_when_the_car_leaves() -> None:

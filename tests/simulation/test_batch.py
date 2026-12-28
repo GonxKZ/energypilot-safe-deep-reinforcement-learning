@@ -114,7 +114,7 @@ def test_a_view_does_not_change_when_the_simulator_goes_on() -> None:
         pytest.param(2.0, 0.0, 1.5, 5.0, 0.0, 1.5, id="a positive floor buys on purpose"),
         pytest.param(1.0, 4.0, -5.0, 0.0, 0.0, 0.0, id="a ceiling at zero lets the sun go to the grid"),
         pytest.param(1.0, 0.0, -5.0, 5.0, 2.0, -3.0, id="feeds the car too"),
-        pytest.param(9.0, 0.0, -inf, inf, 0.0, -5.0, id="never beyond the power of the battery"),
+        pytest.param(9.0, 0.0, -inf, inf, 0.0, -3.6, id="as far as the battery can, with no bounds"),
         pytest.param(0.0, 0.0, 3.0, 1.0, 0.0, 1.0, id="the ceiling wins over a floor above it"),
         pytest.param(2.0, 0.0, nan, 5.0, 0.0, 0.0, id="an order that is not a number moves nothing"),
         pytest.param(2.0, 0.0, -5.0, nan, 0.0, 0.0, id="nor does half of it"),
@@ -127,7 +127,28 @@ def test_the_inverter_follows_the_meter_between_two_powers(
 
     requested = simulator_of(bank).request(order(low, high, car=car))
 
-    assert requested.tolist() == [[[battery, car, 0.0]]]
+    assert requested[0, 0].tolist() == pytest.approx([battery, car, 0.0])
+
+
+@pytest.mark.parametrize(
+    ("stored", "load", "sun", "low", "high", "battery"),
+    [
+        pytest.param(10.0, 9.0, 0.0, -inf, inf, -5.0, id="never gives more than its power"),
+        pytest.param(5.0, 9.0, 0.0, -5.0, 5.0, -3.6, id="four kWh above the reserve give 3.6"),
+        pytest.param(1.0, 9.0, 0.0, -5.0, 5.0, 0.0, id="at the reserve it gives nothing"),
+        pytest.param(1.0, 0.0, 0.0, -5.0, -5.0, 0.0, id="not even if it is told to"),
+        pytest.param(9.1, 0.0, 4.0, -5.0, 5.0, 1.0, id="the 0.9 kWh left take 1 of the 4 of the sun"),
+        pytest.param(10.0, 0.0, 4.0, -5.0, 5.0, 0.0, id="when full it lets the sun go to the grid"),
+        pytest.param(10.0, 0.0, 0.0, 4.0, 4.0, 4.0, id="a charge on purpose counts whole, even if it does not fit"),
+        pytest.param(10.0, 0.0, 0.0, inf, inf, 5.0, id="but never above its power"),
+    ],
+)
+def test_the_battery_follows_the_meter_only_as_far_as_it_can(
+    stored: float, load: float, sun: float, low: float, high: float, battery: float
+) -> None:
+    bank = with_batteries(with_series(still_bank(), load_kw=load, pv_kw=sun), start_kwh=np.array([[stored]]))
+
+    assert simulator_of(bank).request(order(low, high))[0, 0].tolist() == pytest.approx([battery, 0.0, 0.0])
 
 
 @pytest.mark.parametrize(
@@ -139,7 +160,32 @@ def test_a_charger_only_asks_for_what_its_equipment_can_do(asked: float, request
     simulator = simulator_of(with_session(bank, first=24, rows=5, arrival=10.0, target=30.0))
 
     # The battery follows the meter, so it sees the power of the charger and not the number in the order.
-    assert simulator.request(order(-5.0, 5.0, car=asked)).tolist() == [[[-max(min(requested, 5.0), -5.0), requested, 0.0]]]
+    battery = max(-requested, -3.6)
+    assert simulator.request(order(-5.0, 5.0, car=asked))[0, 0].tolist() == pytest.approx([battery, requested, 0.0])
+
+
+@pytest.mark.parametrize(
+    ("stored", "asked", "car"),
+    [
+        pytest.param(37.6, 7.0, 3.0, id="only 2.4 kWh fit"),
+        pytest.param(39.5, 7.0, 0.0, id="half a kWh would need less than the least power"),
+        pytest.param(40.0, 7.0, 0.0, id="when full it takes nothing"),
+        pytest.param(1.0, -2.0, -0.8, id="its only kWh gives back 0.8"),
+        pytest.param(0.0, -2.0, 0.0, id="when empty it gives nothing back"),
+    ],
+)
+def test_the_battery_never_feeds_a_charge_that_does_not_happen(stored: float, asked: float, car: float) -> None:
+    bank = with_devices(with_series(still_bank(), load_kw=1.0), export_kw=np.array([[[2.0, 0.0]]]))
+    bank = with_batteries(bank, start_kwh=np.array([[10.0]]))
+    simulator = simulator_of(with_session(bank, first=24, rows=5, arrival=stored, target=40.0))
+    follow_the_meter = order(-5.0, 5.0, car=asked)
+
+    requested = simulator.request(follow_the_meter)
+    flows = simulator.advance(follow_the_meter, requested)
+
+    assert requested[0, 0].tolist() == pytest.approx([-1.0 - car, car, 0.0])
+    assert flows.unit_kw.tolist() == requested.tolist()
+    assert flows.net_kw.item() == pytest.approx(0.0)  # nothing is bought or sold
 
 
 def test_an_absent_device_asks_for_nothing() -> None:

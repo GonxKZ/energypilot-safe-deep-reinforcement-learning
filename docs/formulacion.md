@@ -47,7 +47,12 @@ p^{\text{bat}}_b=\min\{\max(-n^{0}_b,\ \texttt{battery\_low\_kw}),\ \texttt{batt
 
 Con el suelo en menos la potencia nominal y el techo en la nominal sale el autoconsumo de siempre (`self-consumption`). Con los dos iguales, una potencia fija. El suelo tiene una ventaja: el inversor corrige dentro de la fila lo que el pronóstico falló, y una potencia fija no.
 
-`request` convierte la orden en potencias, igual que lo harían los equipos: ninguno pasa de su potencia nominal, un cargador no arranca por debajo de su mínimo (`least_kw`) y una orden que no es un número no mueve nada.
+`request` convierte la orden en lo que harían los equipos por su cuenta, si nadie vigilara los límites de la conexión:
+
+- Un aparato toma o devuelve lo que puede: un coche casi lleno, solo lo que le cabe. Un cargador no arranca por debajo de su mínimo (`least_kw`). El $p_{b,d}$ de la fórmula es ya esa potencia, así que la batería no alimenta una carga que no existe.
+- La batería sigue al contador hasta donde llega su energía. Si ofreciera más de la que tiene, taparía lo que el coche pide por encima del límite.
+- Un suelo mayor que cero es una carga a propósito, y cuenta entera aunque no quepa. Solo la recorta la potencia nominal.
+- Una orden que no es un número no mueve nada.
 
 ## Una fila
 
@@ -97,7 +102,7 @@ Como $\eta$ depende de $E$, la ecuación se resuelve repitiéndola. CityLearn da
 | La comunidad, igual | `community_low_kw`, `community_high_kw` |
 | Lo mínimo para que un aparato llegue a tiempo | `deadline_low_kw` |
 
-Los extremos de la batería se obtienen preguntando a la misma ecuación que la mueve: se pide la potencia nominal, se vuelve a pedir lo que ha salido, y así cuatro veces. Cualquier potencia dentro de los límites de un equipo circula tal como se pide, con una excepción: un cargador que recibe una potencia entre cero y su mínimo se queda parado.
+Los extremos de la batería se obtienen preguntando a la misma ecuación que la mueve: se pide la potencia nominal, se vuelve a pedir lo que ha salido, y así hasta cuatro veces. Cualquier potencia dentro de los límites de un equipo circula tal como se pide, con una excepción: un cargador que recibe una potencia entre cero y su mínimo se queda parado.
 
 ## Recompensa
 

@@ -30,7 +30,7 @@ def test_a_day_by_hand() -> None:
         "peak": [-2 * 0.5, 0.0, 0.0, -2 * 1.5],
         # The car leaves with 10 + 9.6 + 7.2 of the 30 kWh it asked for.
         "service": [0.0, 0.0, 0.0, -5 * 3.2],
-        "correction": [0.0, 0.0, -0.1 * ((5 - 2.415) / 5) ** 2, 0.0],
+        "correction": [0.0, 0.0, 0.0, 0.0],  # the battery asks for the 2.415 kW it can give, and not for the 5 of the order
         "carbon": [-0.1 * 0.2 * 6 * 1, 0.0, 0.1 * 0.2 * 6 * 0.415, -0.1 * 0.2 * 6 * 1.5],
         "ramp": [-0.01 * 6 * 3, -0.01 * 6 * 6, -0.01 * 6 * 5.585, -0.01 * 6 * 1.915],
     }
@@ -87,6 +87,22 @@ def test_doing_what_was_asked_costs_no_correction() -> None:
     correction = MoneyReward().terms(play(bank, [(2.0, 3.0), (-1.0, 7.0), (0.3, 1.4)]), bank).correction
 
     assert np.abs(correction).max() < 1e-20
+
+
+def test_the_correction_is_the_part_of_the_rated_power_that_was_not_done_and_squared() -> None:
+    trace = play(with_session(still_bank(rows=1), first=24, rows=1, arrival=20.0, target=30.0), [(1.0, 2.0)])
+    asked = replace(trace, requested_kw=trace.requested_kw + np.array([0.5, 3.5, -0.2]))
+
+    correction = MoneyReward().terms(asked, still_bank(rows=1)).correction
+
+    # 0.5 of the 5 kW of the battery, 3.5 of the 7 of the car and 0.2 of the 2 of the appliance.
+    assert correction.item() == pytest.approx(-0.1 * (0.1**2 + 0.5**2 + 0.1**2))
+
+
+def test_telling_a_full_battery_to_charge_costs_a_correction() -> None:
+    bank = with_batteries(still_bank(rows=1), start_kwh=np.array([[10.0]]))
+
+    assert MoneyReward().terms(play(bank, [(4.0, 0.0)]), bank).correction.item() == pytest.approx(-0.1 * 0.8**2)
 
 
 def test_a_home_without_battery_has_nothing_to_correct() -> None:

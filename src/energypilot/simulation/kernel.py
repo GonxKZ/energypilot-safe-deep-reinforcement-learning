@@ -133,6 +133,16 @@ def move_battery(battery: BatteryModel, stored: float, full: float, power: float
 
 
 @jit
+def settle(battery: BatteryModel, stored: float, full: float, power: float, hours: float) -> float:
+    """What is left of ``power`` when it is asked again and again until all of it flows."""
+    for _ in range(4):  # what one pass promises can be 20 W more than what flows; after four, under 0.0001 W
+        asked, power = power, move_battery(battery, stored, full, power, hours)[2]
+        if power == asked:
+            break
+    return power
+
+
+@jit
 def move_device(device: DeviceModel, stored: float, power: float, hours: float) -> tuple[float, float]:
     """Stored energy after one row, and the power that really flowed at the meter."""
     if power > 0.0:
@@ -167,16 +177,14 @@ def move_communities(
 
 @jit
 def battery_extremes(equipment: Equipment, hours: float, scenario: Ints, energies: Energies, low: Floats, high: Floats) -> None:
-    """Least and most power of every battery in this row, [N, B], asked to the same equation that moves it."""
+    """Write the least and the most power of every battery in this row in the first unit of ``low`` and ``high``, [N, B, U]."""
     for n in range(low.shape[0]):
         for b in range(low.shape[1]):
             battery = battery_at(equipment, scenario[n], b)
             stored = energies.battery_kwh[n, b] * equipment.kept_charge
             full = energies.battery_full_kwh[n, b]
-            low[n, b], high[n, b] = -battery.power_kw, battery.power_kw
-            for _ in range(4):  # what one pass promises can be 20 W more than what flows; after four, under 0.0001 W
-                low[n, b] = move_battery(battery, stored, full, low[n, b], hours)[2]
-                high[n, b] = move_battery(battery, stored, full, high[n, b], hours)[2]
+            low[n, b, 0] = settle(battery, stored, full, -battery.power_kw, hours)
+            high[n, b, 0] = settle(battery, stored, full, battery.power_kw, hours)
 
 
 @jit
