@@ -3,7 +3,7 @@
 import os
 import platform
 import re
-import subprocess
+import subprocess  # nosec B404 # only to ask git, in _git
 from importlib import metadata
 from pathlib import Path
 from threading import Event, Thread
@@ -29,7 +29,8 @@ def source(package: Path = PACKAGE) -> dict[str, JsonValue]:
 
 def _git(folder: Path, *order: str) -> str | None:
     try:
-        done = subprocess.run(["git", "-C", folder, *order], capture_output=True, text=True, check=True)
+        # The orders are written in this file and no shell reads them. Where git is depends on the machine.
+        done = subprocess.run(["git", "-C", folder, *order], capture_output=True, text=True, check=True)  # nosec B603 B607
     except (OSError, subprocess.CalledProcessError):
         return None
     return done.stdout.strip()
