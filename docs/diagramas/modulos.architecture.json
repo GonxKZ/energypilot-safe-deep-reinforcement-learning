@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Módulos de EnergyPilot",
+    "quality_profile": "showcase",
+    "viewBox": [900, 680],
+    "legend": { "mode": "hidden" }
+  },
+  "components": [
+    { "id": "config", "type": "backend", "label": "config", "sublabel": "valida el YAML", "pos": [50, 189], "size": [180, 64] },
+    { "id": "commands", "type": "frontend", "label": "commands", "sublabel": "demo, evaluate", "pos": [50, 435], "size": [180, 64] },
+    { "id": "runs", "type": "backend", "label": "runs", "sublabel": "qué se guarda", "pos": [50, 585], "size": [180, 64] },
+    { "id": "registry", "type": "backend", "label": "registry", "sublabel": "descubre componentes", "pos": [350, 189], "size": [180, 64] },
+    { "id": "scenarios", "type": "cloud", "label": "scenarios", "sublabel": "qué viene dado", "pos": [650, 70], "size": [190, 56] },
+    { "id": "forecasting", "type": "cloud", "label": "forecasting", "sublabel": "qué se espera", "pos": [650, 152], "size": [190, 56] },
+    { "id": "controllers", "type": "cloud", "label": "controllers", "sublabel": "qué se pide", "pos": [650, 234], "size": [190, 56] },
+    { "id": "safety", "type": "cloud", "label": "safety", "sublabel": "qué se permite", "pos": [650, 316], "size": [190, 56] },
+    { "id": "simulation", "type": "backend", "label": "simulation", "sublabel": "qué pasa en cada fila", "pos": [650, 398], "size": [190, 56] },
+    { "id": "outcomes", "type": "backend", "label": "outcomes", "sublabel": "cuánto cuesta", "pos": [650, 480], "size": [190, 56] }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Se hablan con los tipos de contracts",
+      "pad": 34,
+      "wraps": ["scenarios", "forecasting", "controllers", "safety", "simulation", "outcomes"]
+    }
+  ],
+  "connections": [
+    { "id": "read-config", "from": "commands", "to": "config", "label": "lee", "labelAt": [158, 347] },
+    { "id": "keep-run", "from": "commands", "to": "runs", "label": "guarda", "labelAt": [168, 545] },
+    { "id": "check-names", "from": "config", "to": "registry", "label": "comprueba" },
+    { "id": "find-scenarios", "from": "registry", "to": "scenarios", "variant": "dashed", "fromSide": "right", "toSide": "left" },
+    { "id": "find-forecasting", "from": "registry", "to": "forecasting", "variant": "dashed", "fromSide": "right", "toSide": "left" },
+    { "id": "find-controllers", "from": "registry", "to": "controllers", "variant": "dashed", "fromSide": "right", "toSide": "left" },
+    { "id": "find-safety", "from": "registry", "to": "safety", "variant": "dashed", "fromSide": "right", "toSide": "left" },
+    { "id": "play", "from": "commands", "to": "simulation", "label": "juega", "fromSide": "right", "toSide": "left" },
+    { "id": "price", "from": "commands", "to": "outcomes", "label": "pone precio", "fromSide": "right", "toSide": "left" }
+  ]
+}

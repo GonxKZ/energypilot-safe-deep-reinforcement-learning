@@ -1,0 +1,21 @@
+# Seguridad
+
+## Avisar de un fallo
+
+Usa el [aviso privado de vulnerabilidades](https://github.com/GonxKZ/energypilot-safe-deep-reinforcement-learning/security/advisories/new) de GitHub, no una *issue* pública. Cuenta qué versión o commit has usado, cómo se repite y qué puede conseguir alguien con ello.
+
+El proyecto aún no tiene versiones publicadas. Los arreglos van a la rama `main`.
+
+## Qué puede salir mal
+
+EnergyPilot es un programa local: no abre puertos, no guarda datos personales y no manda órdenes a ningún equipo. Lo que recibe de fuera es esto:
+
+| Entrada | Qué se hace con ella |
+|---|---|
+| Archivos de configuración | Se leen con `yaml.safe_load`, que no crea objetos de Python, y se validan antes de usar nada: claves, tipos y nombres de componentes |
+| Dependencias | Versiones y huellas fijas en `uv.lock`. No se aceptan versiones publicadas en los tres últimos días |
+| Pesos de redes neuronales | Hoy no se carga ninguno. Una regla de Semgrep prohíbe `pickle` y `torch.load` sin `weights_only=True` |
+
+Un componente es código de Python que se ejecuta al descubrirlo. No copies en `src/energypilot` archivos que no hayas leído.
+
+Cada PR pasa por Gitleaks (contraseñas en el historial), Bandit y Semgrep (código peligroso), pip-audit y Trivy (dependencias con fallos conocidos y licencias), y actionlint, zizmor y Hadolint (flujos de trabajo e imagen). También se ejecutan cada semana, porque aparecen avisos nuevos aunque aquí no cambie nada. `make security` hace lo mismo en local.
