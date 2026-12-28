@@ -101,7 +101,7 @@ Los extremos de la batería se obtienen preguntando a la misma ecuación que la 
 
 ## Recompensa
 
-Se mide en dinero, por casa y por fila. Con $F(n)=p^{+}\max(n,0)-p^{-}\max(-n,0)$, donde $p^{+}$ y $p^{-}$ son `buy` y `sell`:
+Se mide en dinero, por casa y por fila. Con $F(n)=p^{+}\max(n,0)-p^{-}\max(-n,0)$, donde $p^{+}$ y $p^{-}$ son `buy` y `sell`, y con $[x]^{+}=\max(x,0)$:
 
 ```math
 \begin{aligned}
