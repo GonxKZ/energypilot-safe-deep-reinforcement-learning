@@ -36,7 +36,7 @@ En términos de aprendizaje, es un proceso de decisión que se observa a medias 
 
 Un control devuelve una `Order` para cada fila:
 
-- **La batería recibe un suelo y un techo**, `battery_low_kw` y `battery_high_kw`. Entre los dos, el inversor sigue al contador de la casa para no comprar ni verter. Con $`n^{0}_b=\ell_b-g_b+\sum_d p_{b,d}`$, que es lo que marcaría el contador sin la batería,
+- **La batería recibe un suelo y un techo**, `battery_low_kw` y `battery_high_kw`. Entre los dos, el inversor sigue al contador de la casa para no comprar ni verter. Si $\ell_b$ es la demanda de la casa $b$, $g_b$ su sol y $p_{b,d}$ la potencia de cada aparato, sin la batería el contador marcaría $`n^{0}_b=\ell_b-g_b+\sum_d p_{b,d}`$. Con ella,
 
 ```math
 p^{\text{bat}}_b=\min\{\max(-n^{0}_b,\ \texttt{battery\_low\_kw}),\ \texttt{battery\_high\_kw}\}
@@ -113,10 +113,10 @@ r_b={}&\underbrace{\Delta\,[F(\ell_b-g_b)-F(n_b)]}_{\texttt{energy}}\;\underbrac
 | Parte | Qué cuenta | De dónde sale su precio |
 |---|---|---|
 | `energy` | lo que se ahorra frente a la misma fila sin mover nada | la tarifa del banco |
-| `wear` | cada kWh que entra o sale de la batería, y lo que un coche devuelve | `wear_price`, del banco |
-| `peak` | lo que sube el pico del periodo por encima del mínimo que siempre se paga ($\underline M$) | `peak_price`, `peak_floor_kw` y `peak_share` ($\sigma$, la parte del mes que dura el periodo), del banco |
-| `service` | la energía que le faltó a un aparato al irse, o a la casa en un corte | `service_price` |
-| `correction` | la distancia entre lo pedido y lo ejecutado, en partes de la potencia nominal | `correction_weight` |
+| `wear` | cada kWh que entra o sale de la batería, y lo que un coche devuelve | `wear_price` ($c_w$), del banco |
+| `peak` | lo que sube el pico del periodo por encima del mínimo que siempre se paga | `peak_price` ($w_p$), `peak_floor_kw` ($\underline M$) y `peak_share` ($\sigma$, la parte del mes que dura el periodo), del banco |
+| `service` | la energía que le faltó a un aparato al irse, o a la casa en un corte | `service_price` ($c_s$) |
+| `correction` | la distancia entre lo pedido ($p_b$) y lo ejecutado ($a_b$), en partes de la potencia nominal ($P_b$) | `correction_weight` ($w$) |
 | `carbon` | el CO₂ de lo que se compra de más o de menos | `carbon_price`, cero por defecto |
 | `ramp` | lo que cambia el contador de una fila a otra | `ramp_price`, cero por defecto |
 

@@ -34,8 +34,10 @@ forecast persistence; safety layer boxes; seed 0
 idle                      69.72         0.00        20.31
 self-consumption          49.90         0.00         0.00
 
-Means per home and week. The cost is money without a currency: energy, wear and peak, less what the battery keeps.
-service_kwh is what cars, appliances and homes missed; request_kwh, what was asked for above the limits.
+Means per home and week:
+  cost         energy, wear and peak, less what the battery keeps, in no currency
+  service_kwh  energy that cars, appliances and homes missed
+  request_kwh  energy asked for above the limits of the connection
 ```
 
 `idle` no usa la batería y carga el coche a toda potencia en cuanto llega. `self-consumption` guarda en la batería el sol que sobra, lo gasta después y reparte la carga del coche hasta la hora de salida. Las columnas son medias por vivienda y semana:
@@ -46,7 +48,7 @@ service_kwh is what cars, appliances and homes missed; request_kwh, what was ask
 
 ## Comparar otros controles
 
-`evaluate` lee un archivo YAML con el escenario, los controles y la capa de seguridad. Este compara tres maneras de cargar el coche:
+`evaluate` lee un archivo YAML con el escenario, los controles y la capa de seguridad. Este compara cargar el coche a toda potencia cuando llega (`flat-out`) con repartir la carga hasta que se va, que es lo que hace `self-consumption` si no se le dice otra cosa:
 
 ```console
 $ uv run energypilot evaluate --config configs/evaluation/charging.yaml

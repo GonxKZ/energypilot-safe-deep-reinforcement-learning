@@ -132,8 +132,10 @@ def table(config: Evaluation, bank: ScenarioBank, scores: pl.DataFrame) -> str:
             for name, row in zip(names, wide.rows(), strict=True)
         ),
         "",
-        "Means per home and week. The cost is money without a currency: energy, wear and peak, less what the battery keeps.",
-        "service_kwh is what cars, appliances and homes missed; request_kwh, what was asked for above the limits.",
+        "Means per home and week:",
+        "  cost         energy, wear and peak, less what the battery keeps, in no currency",
+        "  service_kwh  energy that cars, appliances and homes missed",
+        "  request_kwh  energy asked for above the limits of the connection",
     ]
     if bounds:
         lines.append("* It knows the future: a bound to compare with, not a rival.")
