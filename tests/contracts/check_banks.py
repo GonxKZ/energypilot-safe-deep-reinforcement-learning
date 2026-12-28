@@ -1,4 +1,4 @@
-"""What every component of a kind has to fulfil. A check can be called from any other test, with other settings or banks."""
+"""What the simulator, the forecasts and the metrics take for granted in any bank."""
 
 from typing import Any
 
@@ -32,7 +32,6 @@ def check_arrays(record: Any, axes: dict[str, str], sizes: dict[str, int]) -> No
 
 
 def check_bank(bank: ScenarioBank) -> None:
-    """Shapes, types and everything the simulator, the forecasts and the metrics take for granted."""
     x, z, v = bank.series, bank.batteries, bank.devices
     sizes = {"G": len(bank.ids), "T": x.buy.shape[1], "B": z.capacity_kwh.shape[1], "D": len(v.kind)}
     check_arrays(x, SERIES, sizes)
@@ -41,6 +40,7 @@ def check_bank(bank: ScenarioBank) -> None:
     _check_labels(bank, sizes)
     _check_rows(bank, sizes["T"])
     _check_series(bank)
+    _check_prices(bank)
     _check_batteries(bank)
     _check_sessions(bank)
 
@@ -73,32 +73,31 @@ def _check_rows(bank: ScenarioBank, rows: int) -> None:
 
 def _check_series(bank: ScenarioBank) -> None:
     x = bank.series
-    for name in ("load_kw", "pv_kw", "buy", "sell", "co2_kg", "pv_issued_kw"):
+    limits = ("home_import_kw", "home_export_kw", "community_import_kw", "community_export_kw")
+    for name in ("load_kw", "pv_kw", "co2_kg", "pv_issued_kw"):
         assert np.isfinite(getattr(x, name)).all(), f"{name} has values that are not finite"
-    for name in (
-        "load_kw",
-        "pv_kw",
-        "co2_kg",
-        "pv_issued_kw",
-        "home_import_kw",
-        "home_export_kw",
-        "community_import_kw",
-        "community_export_kw",
-    ):
+    for name in ("load_kw", "pv_kw", "co2_kg", "pv_issued_kw", *limits):
         assert (getattr(x, name) >= 0).all(), f"{name} has negative values or holes"
     assert not np.isinf(x.outdoor_c).any()
-    assert (x.sell <= x.buy).all(), "a kWh cannot be sold for more than it costs"
-    assert np.isfinite(bank.peak_price).all()
-    assert (bank.peak_price >= 0).all()
-    assert (bank.peak_floor_kw >= 0).all()
+
+
+def _check_prices(bank: ScenarioBank) -> None:
+    x = bank.series
     assert ((bank.peak_share > 0) & (bank.peak_share <= 1)).all(), "a billing period pays between nothing and the whole charge"
+    assert (bank.peak_floor_kw >= 0).all()
+    if bank.split == "test" and np.isnan(x.buy).all():  # sealed: anybody may look at it, and nobody can add up a cost
+        return
+    for name in ("buy", "sell"):
+        assert np.isfinite(getattr(x, name)).all(), f"{name} has values that are not finite"
+    assert (x.sell <= x.buy).all(), "a kWh cannot be sold for more than it costs"
+    for name, price in (("peak_price", bank.peak_price), ("wear_price", bank.batteries.wear_price)):
+        assert (np.isfinite(price) & (price >= 0)).all(), f"{name} is negative or not finite"
 
 
 def _check_batteries(bank: ScenarioBank) -> None:
     z = bank.batteries
     assert (z.capacity_kwh >= 0).all()
     assert (z.power_kw >= 0).all()
-    assert (z.wear_price >= 0).all()
     assert 0 < z.usable_fraction <= 1
     assert 0 <= z.self_discharge_per_hour < 1
     assert z.capacity_loss >= 0
@@ -128,7 +127,7 @@ def _check_sessions(bank: ScenarioBank) -> None:
     assert np.isfinite(v.arrival_kwh[opens]).all(), "a session does not say with how much energy the device comes"
     assert np.isnan(v.arrival_kwh[~opens]).all(), "an arrival energy is written outside the first row of a session"
     assert ((v.arrival_kwh >= 0) & (v.arrival_kwh <= capacity) | ~opens).all(), "a device comes with more than it can hold"
-    assert ((v.target_kwh >= 0) & (v.target_kwh <= capacity)).all()
+    assert ((v.target_kwh >= 0) & (v.target_kwh <= capacity)).all(), "a device wants more than it can hold"
     assert not v.target_kwh[~here].any()
     assert (v.declared_rows[here] >= 1).all()
     for name in ("target_kwh", "reachable_kwh"):

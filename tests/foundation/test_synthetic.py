@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from energypilot.contracts.scenario import ScenarioBank
 from energypilot.registry import Choice
 from tests.contracts.banks import APPLIANCE, CAR
-from tests.contracts.checks import check_bank
+from tests.contracts.check_banks import check_bank
 
 
 def community(**settings: Any) -> ScenarioBank:
