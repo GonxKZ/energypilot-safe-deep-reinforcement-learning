@@ -175,5 +175,5 @@ def register(app: typer.Typer) -> None:
             Path | None, typer.Option(help="Where to leave the run. By default, $ENERGYPILOT_RUNS or runs.")
         ] = None,
     ) -> None:
-        """Play every control of a configuration in the same scenarios and tell what each one costs."""
+        """Compare the controls of a configuration. All of them play the same scenarios, and a table says what each one costs."""
         play(load(config, Evaluation), "evaluate", output or runs_folder())

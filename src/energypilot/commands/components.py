@@ -46,7 +46,7 @@ def register(app: typer.Typer) -> None:
         config: Annotated[Path | None, typer.Option(help="Tell only what this evaluation uses, with its settings.")] = None,
         output: Annotated[Path | None, typer.Option(help="Folder where the list is also left, in components.json.")] = None,
     ) -> None:
-        """List scenarios, forecasts, controls and the other components, with their usual settings (? if required)."""
+        """List what a configuration can name. After each name come its usual settings, with ? if one is required."""
         rows = used(load(config, Evaluation)) if config else available()
         columns = [max(len(row[i]) for row in rows) + 2 for i in range(2)]
         for folder, name, settings in rows:

@@ -18,6 +18,7 @@ def main() -> None:
         help="Compare controls for simulated energy communities.",
         no_args_is_help=True,
         add_completion=False,
+        rich_markup_mode=None,  # plain text: with colours, the same help would read differently in a terminal and in a log
         pretty_exceptions_enable=False,
     )
     for module in pkgutil.iter_modules(commands.__path__):
