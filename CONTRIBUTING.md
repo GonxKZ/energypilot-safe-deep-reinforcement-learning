@@ -5,9 +5,9 @@ El código, los commits y los PR se escriben en inglés; la documentación, en e
 ## Preparar el entorno
 
 ```bash
-make setup                          # el programa, sus herramientas y PyTorch para CPU
-uv run --no-sync pre-commit install # revisa formato, tamaño de los archivos y contraseñas en cada commit
-make check                          # lint, tipos y pruebas: lo mínimo antes de subir
+make setup                           # el programa, sus herramientas y PyTorch para CPU
+uv run --no-sync pre-commit install  # mira formato, tamaño y contraseñas en cada commit
+make check                           # lint, tipos y pruebas: lo mínimo antes de subir
 ```
 
 `make` sin nada detrás enseña el resto de las órdenes. Las de seguridad (`make security`) y la imagen (`make image`) necesitan Docker. El CI ejecuta estas mismas órdenes, así que lo que pasa aquí pasa allí.
@@ -48,6 +48,8 @@ COMPONENT = Component("night-charge", Settings, lambda _: Night())
 Con el archivo en su sitio, `energypilot components` lo lista y `tests/contracts/` lo comprueba: formas, tipos, valores finitos, que un episodio nuevo no altere a los demás y que ningún control use el futuro. Las comprobaciones se pueden llamar también desde otra prueba, por ejemplo para pasarle a un control ajustes que no son los normales:
 
 ```python
+from tests.contracts.check_controls import check_controller
+
 check_controller(MyControl(horizon=48))
 ```
 
