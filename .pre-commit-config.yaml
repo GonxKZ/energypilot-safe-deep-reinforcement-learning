@@ -1,5 +1,5 @@
 # What takes a second, on the files of the commit and with the versions of uv.lock. The rest is in `make check`.
-# To switch it on, after `make setup`: uv run pre-commit install
+# To switch it on, after `make setup`: uv run --no-sync pre-commit install
 repos:
   - repo: local
     hooks:

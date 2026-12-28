@@ -10,7 +10,7 @@ from energypilot.registry import Settings
 
 
 class Budgets(Settings):
-    """What a home may use in a week. ``configs/budgets.yaml`` holds the values, taken from the rules that use the least."""
+    """What a home may use in a week. ``docs/formulacion.md`` says how the values are chosen."""
 
     service_kwh: NonNegativeFloat
     request_kwh: NonNegativeFloat

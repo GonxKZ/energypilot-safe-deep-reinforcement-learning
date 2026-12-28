@@ -1,4 +1,4 @@
-# What must never be in the code. Every rule has its examples in rules.py: `make rules` checks one against the other.
+# What must never be in the code. Every rule has its examples in rules.py: `make code` checks one against the other.
 rules:
   - id: torch-load-without-weights-only
     languages: [python]

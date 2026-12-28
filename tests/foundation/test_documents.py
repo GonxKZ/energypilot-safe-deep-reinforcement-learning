@@ -43,6 +43,19 @@ def test_every_link_to_a_file_leads_somewhere(document: Path) -> None:
     assert lost == []
 
 
+def test_every_order_of_make_that_somebody_names_exists() -> None:
+    settings = [file for pattern in ("*.toml", ".*.yaml", ".github/**/*.y*ml", ".semgrep/*.yaml") for file in ROOT.glob(pattern)]
+    there = set(re.findall(r"^([a-z]+):", (ROOT / "Makefile").read_text(), re.MULTILINE))
+    named = {
+        (order, str(file.relative_to(ROOT)))
+        for file in [*DOCUMENTS, *settings]
+        for order in re.findall(r"(?:`|^|run: )make ([a-z]+)", file.read_text(), re.MULTILINE)
+    }
+
+    assert {"setup", "check", "security"} <= {order for order, _ in named}
+    assert [found for found in sorted(named) if found[0] not in there] == []
+
+
 def broken_formulas(text: str) -> list[str]:
     """Formulas that GitHub would spoil: outside ```math and $`...`$, it reads the backslashes and underscores as Markdown."""
     inline = re.findall(r"(?<![`$])\$(?![`$])([^$\n]+)\$", re.sub(r"```.*?```", "", text, flags=re.DOTALL))

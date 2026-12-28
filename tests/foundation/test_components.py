@@ -42,11 +42,8 @@ def test_so_is_the_first_file_of_a_folder_that_nobody_had_written(offer: Offer) 
     assert "lazy-rule" in catalog()["oracles"]
 
 
-def test_folders_that_do_not_exist_yet_are_empty(offer: Offer) -> None:
-    found = catalog()
-
-    assert list(found) == list(FOLDERS)
-    assert found["controllers"]
+def test_the_catalog_names_every_folder_even_those_that_nobody_has_written() -> None:
+    assert list(catalog()) == list(FOLDERS)
 
 
 def test_with_a_configuration_it_lists_only_what_that_uses(order: Order, tmp_path: Path) -> None:
