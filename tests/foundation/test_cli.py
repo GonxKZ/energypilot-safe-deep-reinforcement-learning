@@ -45,6 +45,14 @@ def test_every_line_of_a_message_is_kept(order: Order, match: Path) -> None:
     assert len(order("evaluate", "--config", str(match))[2].splitlines()) == 2
 
 
+def test_a_message_never_gives_orders_to_the_terminal(order: Order, match: Path) -> None:
+    match.write_text(match.read_text() + '"\\e]52;c;aGk=\\a": 1\n')  # what would write in the clipboard
+
+    errors = order("evaluate", "--config", str(match))[2]
+
+    assert errors.endswith(r": \x1b]52;c;aGk=\x07: unknown key" + "\n")
+
+
 def test_missing_data_ends_with_1_and_says_how_to_get_them(order: Order, offer: Offer, match: Path) -> None:
     offer("scenarios", "broken.py", BROKEN.format(error="MissingData('data/x.csv is missing: run energypilot data fetch x')"))
 

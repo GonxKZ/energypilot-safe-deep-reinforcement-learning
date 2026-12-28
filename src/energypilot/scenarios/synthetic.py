@@ -4,17 +4,18 @@ Every scenario has one day of history, the days that are decided and one more da
 """
 
 import hashlib
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 import numpy as np
 from numpy.typing import NDArray
-from pydantic import NonNegativeFloat, NonNegativeInt, PositiveInt
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveInt, model_validator
 
 from energypilot.contracts.arrays import Floats
 from energypilot.contracts.scenario import BatteryFleet, DeviceSessions, ScenarioBank, Series
 from energypilot.registry import Component, Settings
 
 DAYS_OF_A_MONTH = 30.4
+MOST_ROWS = 10_000_000  # of all the homes together; they take 1.3 GB
 
 # The two devices of every home: a car and an appliance.
 CAPACITY_KWH = np.array([40.0, 1.2])
@@ -39,6 +40,13 @@ class SyntheticSettings(Settings):
     @property
     def rows_a_day(self) -> int:
         return 24 * 60 // self.step_minutes
+
+    @model_validator(mode="after")
+    def _fits_in_memory(self) -> Self:
+        rows = self.scenarios * self.homes * (self.days + 2) * self.rows_a_day
+        if rows > MOST_ROWS:
+            raise ValueError(f"it would have {rows:,} rows of homes, and {MOST_ROWS:,} are the most")
+        return self
 
 
 def build(settings: SyntheticSettings) -> ScenarioBank:

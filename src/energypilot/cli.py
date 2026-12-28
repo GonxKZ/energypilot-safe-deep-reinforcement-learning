@@ -32,5 +32,7 @@ def main() -> None:
 
 
 def _stop(error: Exception, code: int) -> NoReturn:
-    typer.echo(f"error: {error}", err=True)
+    # The message may quote a file that somebody else wrote, and a terminal obeys some characters.
+    told = "".join(letter if letter.isprintable() or letter == "\n" else ascii(letter)[1:-1] for letter in str(error))
+    typer.echo(f"error: {told}", err=True)
     sys.exit(code)

@@ -12,6 +12,8 @@ from pydantic_core import ErrorDetails, InitErrorDetails, PydanticCustomError
 
 from energypilot.registry import Choice, Settings
 
+MOST_VALUES = 100_000  # in a file; far more than anybody writes
+
 
 class ConfigError(Exception):
     """A configuration that cannot be used. Every line of the message names the file and the key."""
@@ -57,26 +59,33 @@ def _read(path: Path) -> Any:
     except (OSError, UnicodeDecodeError) as error:
         raise ConfigError(f"{path}: {error}") from error
     try:
-        _refuse_repeated_keys(path, yaml.compose(text, Loader=yaml.SafeLoader))
+        _look_over(path, yaml.compose(text, Loader=yaml.SafeLoader))
         return yaml.safe_load(text)
     except yaml.MarkedYAMLError as error:
         raise ConfigError(f"{path}{_place(error.problem_mark)}: {error.problem}") from error
-    except yaml.YAMLError as error:
+    except RecursionError:
+        raise ConfigError(f"{path}: its values are nested too deep") from None
+    except (yaml.YAMLError, ValueError) as error:  # a number or a date that cannot be is a ValueError
         raise ConfigError(f"{path}: {' '.join(str(error).split())}") from error
 
 
-def _refuse_repeated_keys(path: Path, node: yaml.Node | None) -> None:
-    """YAML would keep the last value and say nothing."""
-    if isinstance(node, yaml.SequenceNode):
-        for item in node.value:
-            _refuse_repeated_keys(path, item)
-    if isinstance(node, yaml.MappingNode):
-        seen: set[str] = set()
-        for key, value in node.value:
-            if key.value in seen:
-                raise ConfigError(f"{path}{_place(key.start_mark)}: the key {key.value!r} is written twice")
-            seen.add(key.value)
-            _refuse_repeated_keys(path, value)
+def _look_over(path: Path, root: yaml.Node | None) -> None:
+    """Refuse what YAML takes without a word: a key written twice, and aliases that turn a few lines into millions."""
+    waiting, seen = [root], 0
+    while waiting:
+        node = waiting.pop()
+        seen += 1
+        if seen > MOST_VALUES:
+            raise ConfigError(f"{path}: it has too many values, counting every use of its aliases")
+        if isinstance(node, yaml.SequenceNode):
+            waiting += node.value
+        if isinstance(node, yaml.MappingNode):
+            waiting += [value for _, value in node.value]
+            written: set[str] = set()
+            for key in (key for key, _ in node.value if isinstance(key, yaml.ScalarNode)):
+                if key.value in written:
+                    raise ConfigError(f"{path}{_place(key.start_mark)}: the key {key.value!r} is written twice")
+                written.add(key.value)
 
 
 def _place(mark: Any) -> str:

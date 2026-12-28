@@ -86,6 +86,11 @@ def test_the_limits_and_prices_of_its_settings_are_those_of_the_bank() -> None:
     assert bank.peak_share.tolist() == pytest.approx([5 / 30.4] * 2)
 
 
+def test_a_community_that_would_fill_the_memory_is_refused_before_it_is_drawn() -> None:
+    with pytest.raises(ValidationError, match="it would have 480,000,000 rows of homes, and 10,000,000 are the most"):
+        community(scenarios=1_000_000, homes=4, days=3)
+
+
 @pytest.mark.parametrize("wrong", [{"homes": 0}, {"days": -1}, {"step_minutes": 7}, {"wear_price": -0.1}])
 def test_settings_that_make_no_sense_are_refused(wrong: dict[str, float]) -> None:
     with pytest.raises(ValidationError, match=next(iter(wrong))):

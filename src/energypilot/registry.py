@@ -32,9 +32,9 @@ class MissingData(Exception):
 
 
 class Settings(BaseModel):
-    """Base of every configuration: an unknown key is an error and nothing changes after validation."""
+    """Base of every configuration: an unknown key is an error, numbers are finite and nothing changes after validation."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +78,8 @@ def catalog() -> dict[str, dict[str, Component[Settings, Any]]]:
 
 class Choice(Settings):
     """A component named in a configuration file."""
+
+    model_config = ConfigDict(allow_inf_nan=True)  # the settings of the component refuse them, and say which one it is
 
     name: str
     settings: dict[str, JsonValue] = {}

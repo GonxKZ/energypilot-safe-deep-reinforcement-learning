@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from energypilot.registry import Choice, discover
+from energypilot.registry import Choice, Settings, discover
 
 COMPONENT = """
 from energypilot.registry import Component, Settings
@@ -90,3 +90,12 @@ def test_a_component_that_cannot_be_imported_is_not_hidden(shop: Path) -> None:
 
     with pytest.raises(ModuleNotFoundError, match="a_library_that_nobody_installed"):
         discover("shop")
+
+
+@pytest.mark.parametrize("value", ["inf", "nan"])
+def test_a_setting_is_always_a_finite_number(value: str) -> None:
+    class Priced(Settings):
+        price: float
+
+    with pytest.raises(ValidationError, match="finite number"):
+        Priced(price=float(value))

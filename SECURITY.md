@@ -12,7 +12,7 @@ EnergyPilot es un programa local: no abre puertos, no guarda datos personales y 
 
 | Entrada | Qué se hace con ella |
 |---|---|
-| Archivos de configuración | Se leen con `yaml.safe_load`, que no crea objetos de Python, y se validan antes de usar nada: claves, tipos y nombres de componentes |
+| Archivos de configuración | Se leen con `yaml.safe_load`, que no crea objetos de Python, y se validan antes de usar nada: claves, tipos y nombres de componentes. Se rechazan los que multiplican sus valores con alias, los que anidan sin fin y las comunidades inventadas que no caben en la memoria. Los mensajes de error no pasan a la terminal los caracteres con los que se le dan órdenes |
 | Dependencias | Versiones y huellas fijas en `uv.lock`. No se aceptan versiones publicadas en los tres últimos días |
 | Pesos de redes neuronales | Hoy no se carga ninguno. Una regla de Semgrep prohíbe `pickle` y `torch.load` sin `weights_only=True` |
 

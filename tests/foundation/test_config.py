@@ -70,6 +70,29 @@ def test_the_message_says_what_is_wrong_and_where(written: Path, text: str, mess
     assert refused(written, text).startswith(message)
 
 
+def bomb(levels: int) -> str:
+    """A few lines of YAML that stand for nine to the power of ``levels`` values."""
+    lines = ["l0: &l0 [x, x, x, x, x, x, x, x, x]"]
+    lines += [f"l{n}: &l{n} [{', '.join([f'*l{n - 1}'] * 9)}]" for n in range(1, levels)]
+    return "\n".join(lines)
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        pytest.param("seed: !!python/object/apply:os.system [ls]", "1:7: could not determine a constructor", id="an order"),
+        pytest.param(bomb(30), "it has too many values, counting every use of its aliases", id="aliases that multiply"),
+        pytest.param("seed: &again [*again]", "it has too many values, counting every use", id="a list inside itself"),
+        pytest.param("seed: " + "[" * 5000 + "]" * 5000, "its values are nested too deep", id="nested without end"),
+        pytest.param("seed: " + "9" * 5000, "Exceeds the limit", id="a number that never ends"),
+        pytest.param("seed: 2026-02-30", "day is out of range for month", id="a day that does not exist"),
+        pytest.param("? [seed]\n: 1", "1:3: found unhashable key", id="a list as a key"),
+    ],
+)
+def test_a_file_written_to_do_harm_is_refused_like_any_other(written: Path, text: str, message: str) -> None:
+    assert refused(written, text).startswith(message)
+
+
 def test_a_component_that_does_not_exist_is_told_with_those_that_do(written: Path) -> None:
     assert "'mpv'" in refused(written, "controllers: [{ name: mpv }]")
     assert "idle, self-consumption" in refused(written, "controllers: [{ name: mpv }]")
@@ -97,6 +120,24 @@ def test_a_file_can_hold_a_single_component(written: Path) -> None:
     written.write_text("name: self-consumption\nsettings: { charge: slow }")
     with pytest.raises(ConfigError, match=r"match\.yaml: settings\.charge: Input should be"):
         load_choice(written, "energypilot.controllers")
+
+
+PRICED = """
+from energypilot.registry import Component, Settings
+
+class Priced(Settings):
+    price: float = 1.0
+
+COMPONENT = Component("priced", Priced, lambda settings: settings.price)
+"""
+
+
+def test_an_infinite_setting_is_told_by_the_path_of_its_key(written: Path, offer: Offer) -> None:
+    offer("controllers", "priced.py", PRICED)
+
+    told = refused(written, "controllers: [{ name: priced, settings: { price: .inf } }]")
+
+    assert told == "controllers[0].settings.price: Input should be a finite number"
 
 
 def test_two_files_with_the_same_component_are_told_from_the_command_line_too(written: Path, offer: Offer) -> None:
