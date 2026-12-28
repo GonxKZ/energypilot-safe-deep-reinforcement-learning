@@ -76,7 +76,7 @@ torch = [
 
 [tool.ruff]
 line-length = 130
-src = ["src"]
+src = [".", "src"]
 
 [tool.ruff.lint]
 select = [
