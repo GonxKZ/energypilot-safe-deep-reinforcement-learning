@@ -64,9 +64,13 @@ class Choice(Settings):
     name: str
     settings: dict[str, JsonValue] = {}
 
-    def make(self, package: str) -> Any:
-        """Build it. ``package`` is the folder that offers it, such as "energypilot.controllers"."""
+    def component(self, package: str) -> Component[Settings, Any]:
+        """The component itself. ``package`` is the folder that offers it, such as "energypilot.controllers"."""
         found = discover(package)
         if self.name not in found:
             raise ValueError(f"{package} has no component called {self.name!r}; it has {', '.join(sorted(found)) or 'none'}")
-        return found[self.name].make(self.settings)
+        return found[self.name]
+
+    def make(self, package: str) -> Any:
+        """What the component builds with these settings."""
+        return self.component(package).make(self.settings)
