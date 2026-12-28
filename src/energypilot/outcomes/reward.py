@@ -6,7 +6,7 @@ from pydantic import NonNegativeFloat
 from energypilot.contracts.arrays import Floats
 from energypilot.contracts.outcomes import RewardModel, RewardTerms
 from energypilot.contracts.scenario import ScenarioBank
-from energypilot.contracts.simulation import StepRecord
+from energypilot.contracts.simulation import Flows, StepRecord
 from energypilot.registry import Settings
 
 
@@ -17,6 +17,18 @@ class RewardSettings(Settings):
     correction_weight: NonNegativeFloat = 0.1  # for the squared distance between request and execution
     carbon_price: NonNegativeFloat = 0.0  # for each kg of CO2
     ramp_price: NonNegativeFloat = 0.0  # for each kW that the meter moves from one row to the next
+
+
+def paid(flows: Flows, net_kw: Floats) -> Floats:
+    """Money for the energy of the row if the meters read ``net_kw``. It is negative when selling earns something."""
+    bought, sold = np.maximum(net_kw, 0.0), np.maximum(-net_kw, 0.0)
+    return flows.step_hours * (flows.buy[..., None] * bought - flows.sell[..., None] * sold)
+
+
+def worn_kwh(flows: Flows) -> Floats:
+    """Energy that wore a battery in each home: all that crossed its own, and what a car gave back."""
+    battery, devices = flows.unit_kw[..., 0], flows.unit_kw[..., 1:]
+    return flows.step_hours * (np.abs(battery) + np.maximum(-devices, 0.0).sum(-1))
 
 
 class MoneyReward:
@@ -31,14 +43,9 @@ class MoneyReward:
         # During a power cut nobody buys or sells, not even who stands still.
         still_kw = np.where(bank.series.grid_up[g, f.row], f.load_kw - f.pv_kw, 0.0)
 
-        def paid(net_kw: Floats) -> Floats:
-            return hours * (f.buy[..., None] * np.maximum(net_kw, 0.0) - f.sell[..., None] * np.maximum(-net_kw, 0.0))
-
         def bought(net_kw: Floats) -> Floats:
             return hours * np.maximum(net_kw, 0.0)
 
-        battery, devices = f.unit_kw[..., 0], f.unit_kw[..., 1:]
-        worn_kwh = hours * (np.abs(battery) + np.maximum(-devices, 0.0).sum(-1))
         floor = bank.peak_floor_kw[g][..., None]
         rise_kw = np.maximum(np.maximum(f.net_kw, floor) - np.maximum(f.peak_before_kw, floor), 0.0)
         missed_kwh = f.missing_kwh.sum(-1) + f.unserved_kwh
@@ -46,9 +53,9 @@ class MoneyReward:
         corrected = np.divide(record.requested_kw - f.unit_kw, rated, out=np.zeros_like(f.unit_kw), where=rated > 0)
 
         return RewardTerms(
-            energy=np.where(live, paid(still_kw) - paid(f.net_kw), 0.0),
+            energy=np.where(live, paid(f, still_kw) - paid(f, f.net_kw), 0.0),
             carbon=np.where(live, prices.carbon_price * f.co2_kg[..., None] * (bought(still_kw) - bought(f.net_kw)), 0.0),
-            wear=np.where(live, -bank.batteries.wear_price[g] * worn_kwh, 0.0),
+            wear=np.where(live, -bank.batteries.wear_price[g] * worn_kwh(f), 0.0),
             peak=np.where(live, -(bank.peak_price * bank.peak_share)[g][..., None] * rise_kw, 0.0),
             ramp=np.where(live, -prices.ramp_price * hours * np.abs(f.net_kw - f.net_before_kw), 0.0),
             service=np.where(live, -prices.service_price * missed_kwh, 0.0),
