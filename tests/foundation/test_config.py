@@ -82,6 +82,7 @@ def bomb(levels: int) -> str:
     [
         pytest.param("seed: !!python/object/apply:os.system [ls]", "1:7: could not determine a constructor", id="an order"),
         pytest.param(bomb(30), "it has too many values, counting every use of its aliases", id="aliases that multiply"),
+        pytest.param(bomb(5) + "\nseed: !!pairs [? [*l4, *l4] : 1]", "it has too many values", id="aliases inside a key"),
         pytest.param("seed: &again [*again]", "it has too many values, counting every use", id="a list inside itself"),
         pytest.param("seed: " + "[" * 5000 + "]" * 5000, "its values are nested too deep", id="nested without end"),
         pytest.param("seed: " + "9" * 5000, "Exceeds the limit", id="a number that never ends"),

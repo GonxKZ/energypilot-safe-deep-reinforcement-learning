@@ -80,7 +80,7 @@ def _look_over(path: Path, root: yaml.Node | None) -> None:
         if isinstance(node, yaml.SequenceNode):
             waiting += node.value
         if isinstance(node, yaml.MappingNode):
-            waiting += [value for _, value in node.value]
+            waiting += [part for pair in node.value for part in pair]
             written: set[str] = set()
             for key in (key for key, _ in node.value if isinstance(key, yaml.ScalarNode)):
                 if key.value in written:
