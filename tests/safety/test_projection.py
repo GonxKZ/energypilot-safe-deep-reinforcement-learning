@@ -57,10 +57,17 @@ def test_the_powers_of_a_home(asked: list[float], limits: PowerLimits, power: li
         pytest.param(room(home=(-inf, 1.0), community=(4.0, inf)), [0.5, 0.5], 3.0, id="a home, before the community"),
         pytest.param(room(home=(-inf, -inf)), [-3.0, -3.0], inf, id="nothing is ever little enough"),
         pytest.param(room(low=[2.0, -3.0], high=[1.0, 5.0]), [1.0, 1.0], 1.0, id="contradictory limits of a unit"),
+        pytest.param(room(low=[2.0, -3.0], high=[1.0, 5.0], home=(-inf, -5.0)), [1.0, -3.0], 3.0, id="the rest still help"),
     ],
 )
 def test_what_does_not_fit_is_told_and_the_equipment_never_yields(limits: PowerLimits, power: list[float], excess: float) -> None:
     assert decided([[1.0, 1.0]], limits) == ([power], excess)
+
+
+def test_the_contradictory_limits_of_a_home_do_not_disturb_another() -> None:
+    limits = room(homes=2, home=([4.0, -inf], [1.0, inf]))
+
+    assert decided([[1.0, 1.0], [-3.0, -3.0]], limits) == ([[0.5, 0.5], [-3.0, -3.0]], 3.0)
 
 
 def car(*, needs: Any, room_kw: Any, battery_low: float = 0.0, homes: int = 1, common_kw: float = inf) -> PowerLimits:
@@ -105,6 +112,9 @@ def test_nobody_looks_at_the_deadlines_without_asking() -> None:
         pytest.param([0.0, 7.0, 0.0], {"home": (-inf, 1.4)}, [0.0, 1.4, 0.0], id="with just enough, it does not"),
         pytest.param([0.0, 0.0, 0.0], {"home": (1.0, inf)}, [0.0, 0.0, 1.4], id="one starts if the home has to consume"),
         pytest.param([0.0, 0.0, 0.0], {"home": (1.0, inf), "high": [5.0, 7.0, 7.0]}, [1.0, 0.0, 0.0], id="unless a battery can"),
+        pytest.param(
+            [0.0, 0.0, 0.0], {"home": (1.0, inf), "high": [0.0, 1.0, 0.0]}, [0.0, 0.0, 0.0], id="unless it cannot start"
+        ),
         pytest.param([0.0, 0.0, 0.0], {"home": (1.0, 1.1)}, [0.0, 0.0, 1.4], id="starting exceeds less than stopping"),
         pytest.param([0.0, 0.0, 0.0], {"home": (0.5, 0.6)}, [0.0, 0.0, 0.0], id="stopping exceeds less than starting"),
     ],

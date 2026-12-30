@@ -1,12 +1,16 @@
 """Who decides, row by row: the control while it can be trusted, and the fallback in the rest."""
 
+from dataclasses import replace
 from math import inf, nan
 from typing import Any
 
 import numpy as np
 import pytest
 
+from energypilot.contracts.control import Order
+from energypilot.contracts.safety import PowerLimits, Ruling, SafetyCase
 from energypilot.contracts.scenario import ScenarioBank
+from energypilot.contracts.simulation import Start
 from energypilot.outcomes.budgets import Budgets
 from energypilot.simulation.episode import run_episodes
 from tests.contracts.banks import still_bank, with_series
@@ -14,6 +18,7 @@ from tests.contracts.check_layers import check_layer
 from tests.contracts.doubles import Scripted
 from tests.contracts.pieces import simulate
 from tests.safety.guarded import SPARE_KW, Asks, guarded, in_rows, shield
+from tests.safety.rooms import room
 
 
 def test_with_every_signal_on_it_also_fulfils_the_contract_of_a_layer() -> None:
@@ -36,6 +41,10 @@ def test_the_fallback_decides_while_the_order_is_not_finite(strange: float) -> N
 
     assert done.flows.unit_kw[:, 0, 0, 0].tolist() == [0.5, SPARE_KW, SPARE_KW, 0.5]
     assert done.ruling.replaced[:, 0].tolist() == [False, True, True, False]
+
+
+def test_a_single_device_without_a_number_is_enough() -> None:
+    assert guarded(still_bank(rows=1), Scripted([(0.5, nan)]), shield()).ruling.replaced.item()
 
 
 def test_the_fallback_decides_while_the_control_does_not_trust_what_it_sees() -> None:
@@ -77,14 +86,6 @@ def test_the_control_is_back_as_soon_as_it_asks_for_what_fits() -> None:
     assert done.ruling.replaced[:, 0].tolist() == [False, True, False]
 
 
-def test_what_the_fallback_asks_for_is_filtered_too() -> None:
-    done = guarded(narrow(1.0), Asks(lambda _: nan), shield(), fallback=Scripted([(4.0, 0.0)]))
-
-    assert done.ruling.replaced.item()
-    assert done.flows.unit_kw[0, 0, 0, 0] == pytest.approx(1.0)
-    assert done.ruling.residual_kw.item() == 0.0
-
-
 def test_only_the_copies_with_a_reason_change_hands() -> None:
     doubts = Asks(lambda _: 0.5, trusted=lambda row: np.arange(row.size) != 1)
 
@@ -98,3 +99,58 @@ def test_without_a_fallback_it_only_filters() -> None:
 
     assert not done.ruling.replaced.any()
     assert done.flows.unit_kw[0, 0, 0, 0] == pytest.approx(1.0)
+
+
+# Whoever decides, what is done has been filtered ----------------------------------------------------------------------
+
+
+def test_what_the_fallback_asks_for_is_filtered_too() -> None:
+    done = guarded(narrow(1.0), Asks(lambda _: nan), shield(), fallback=Scripted([(4.0, 0.0)]))
+
+    assert done.ruling.replaced.item()
+    assert done.flows.unit_kw[0, 0, 0, 0] == pytest.approx(1.0)
+    assert done.ruling.residual_kw.item() == 0.0
+
+
+def ruled(asked: list[float], spare: list[float], limits: PowerLimits, *, trusted: bool, least: Any = 1.4) -> Ruling:
+    """What the shield, with deadlines, makes of a home with a battery and two chargers, all written by hand."""
+    simulator = simulate(still_bank())
+    simulator.place(np.array([0]), Start(scenario=np.array([0])))
+    view, nothing = simulator.view(), np.zeros((1, 1))
+    case = SafetyCase(
+        view=replace(view, devices=replace(view.devices, least_kw=np.broadcast_to(np.asarray(least, np.float64), (1, 1, 2)))),
+        order=Order(battery_low_kw=nothing, battery_high_kw=nothing, device_kw=np.zeros((1, 1, 2)), trusted=np.array([trusted])),
+        requested_kw=np.array([[asked]]),
+        fallback_kw=np.array([[spare]]),
+        limits=limits,
+    )
+    layer = shield(deadline=True, most_distance_kw=99.0)
+    layer.reset(np.array([0]))
+    return layer.rule(case)
+
+
+def chargers(**limits: Any) -> PowerLimits:
+    """A battery that cannot move, and two chargers of 7 kW."""
+    return room(units=3, low=0.0, high=[0.0, 7.0, 7.0], **limits)
+
+
+@pytest.mark.parametrize("trusted", [True, False], ids=["the control", "the fallback"])
+def test_whoever_decides_keeps_to_the_deadlines(trusted: bool) -> None:
+    ruling = ruled([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], chargers(deadline=[4.0, 0.0]), trusted=trusted)
+
+    assert ruling.power_kw.tolist() == [[[0.0, 4.0, 0.0]]]
+
+
+@pytest.mark.parametrize("trusted", [True, False], ids=["the control", "the fallback"])
+def test_whoever_decides_nobody_is_left_with_a_power_that_does_not_flow(trusted: bool) -> None:
+    ruling = ruled([0.0, 7.0, 7.0], [0.0, 7.0, 7.0], chargers(home=(-inf, 2.0)), trusted=trusted)
+
+    assert ruling.power_kw.tolist() == [[[0.0, 0.0, 2.0]]]
+
+
+@pytest.mark.parametrize(("trusted", "excess"), [(True, 1.9), (False, 0.0)], ids=["the control", "the fallback"])
+def test_the_excess_is_that_of_what_is_done(trusted: bool, excess: float) -> None:
+    """The home has to take 2.2 kW. What the control wants ends in the charger that needs 4.2, and that is too much."""
+    ruling = ruled([0.0, 1.0, 1.2], [0.0, 2.2, 0.0], chargers(home=(2.2, 2.3)), trusted=trusted, least=[1.4, 4.2])
+
+    assert ruling.residual_kw.item() == pytest.approx(excess)

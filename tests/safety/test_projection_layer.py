@@ -94,6 +94,14 @@ def test_one_that_fits_is_not() -> None:
     assert filtered.alarms == ()
 
 
+def test_nobody_counts_the_deadlines_without_asking() -> None:
+    filtered = layer()
+
+    run_episodes(simulate(night(home_import_kw=5.0)), lazy(), filtered)
+
+    assert filtered.alarms == ()
+
+
 def test_a_layer_that_is_used_again_forgets_the_copies_that_are_no_longer_there() -> None:
     filtered, bank = layer(deadline=True), night(home_import_kw=5.0)
     run_episodes(simulate(bank, copies=2), lazy(), filtered, scenarios=np.array([0, 0]))

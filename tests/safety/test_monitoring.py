@@ -26,10 +26,10 @@ IDLE = Asks()
 # Residual: it counts, and keeps what there was ------------------------------------------------------------------------
 
 
-def overloaded(load_kw: float, *, rows: int = 3) -> ScenarioBank:
-    """A home that may take 5 kW, with a battery that has nothing to give."""
-    bank = with_series(still_bank(rows=rows), load_kw=load_kw, home_import_kw=5.0)
-    return with_batteries(bank, start_kwh=np.ones((1, 1)))
+def overloaded(*loads_kw: float, rows: int = 3) -> ScenarioBank:
+    """One home for each load. It may take 5 kW, and its battery has nothing to give."""
+    bank = with_series(still_bank(scenarios=len(loads_kw), rows=rows), load_kw=np.array(loads_kw)[:, None, None])
+    return with_batteries(with_series(bank, home_import_kw=5.0), start_kwh=np.ones((len(loads_kw), 1)))
 
 
 def test_every_row_that_exceeds_a_limit_by_more_than_a_watt_is_counted() -> None:
@@ -44,37 +44,44 @@ def test_every_row_that_exceeds_a_limit_by_more_than_a_watt_is_counted() -> None
     assert not done.ruling.replaced.any()
 
 
-def test_less_than_a_watt_is_not() -> None:
+@pytest.mark.parametrize(("watts", "times"), [(0.9, 0), (1.1, 3)])
+def test_from_one_watt_on(watts: float, times: int) -> None:
     layer = shield()
 
-    guarded(overloaded(5.0009), IDLE, layer)
+    guarded(overloaded(5.0 + watts / 1000), IDLE, layer)
 
-    assert layer.alarms == ()
-    assert len(layer.breaches) == 0
+    assert (len(layer.alarms), len(layer.breaches)) == (times, times)
 
 
 def test_what_there_was_is_enough_to_decide_again() -> None:
+    """Of the two communities, only the second one exceeds its limit, and it is kept without the other."""
     sun = np.array([0.0] * (FIRST_ROW + 1) + [2.0] * 26)  # it comes out in the second row
     layer = shield()
-    done = guarded(with_series(overloaded(8.0), pv_kw=sun[:, None]), Asks(lambda _: 1.0), layer)
+    done = guarded(with_series(overloaded(0.0, 8.0), pv_kw=sun[:, None]), Asks(lambda _: 1.0), layer)
 
     for t, breach in enumerate(layer.breaches):
         case, told = breach.case, breach.ruling
         power, excess = project(case.requested_kw, case.limits, deadline=False, least_kw=case.view.devices.least_kw)
-        assert case.view.row.item() == FIRST_ROW + t
-        assert excess.item() == told.residual_kw.item() == pytest.approx([3.0, 1.0, 1.0][t])
-        assert power[0].tolist() == told.power_kw[0].tolist() == done.ruling.power_kw[t, 0].tolist()
+        assert (case.view.scenario.tolist(), case.view.row.tolist()) == ([1], [FIRST_ROW + t])
+        assert excess.tolist() == told.residual_kw.tolist() == [pytest.approx([3.0, 1.0, 1.0][t])]
+        assert power.tolist() == told.power_kw.tolist() == [done.ruling.power_kw[t, 1].tolist()]
     assert len(layer.breaches) == 3
 
 
 # Interventions: a warning in the day that has three times the usual ones ----------------------------------------------
 
 
-def moved(*rows: int, days: int = 1, step_hours: float = 1.0) -> Shield:
-    """The shield after a control that asks in those rows for half a kilowatt more than what fits. The usual rate is 5 %."""
+def small(rows: int, *, step_hours: float = 1.0) -> ScenarioBank:
+    """A home that may take 1 kW, with a battery that never fills up."""
+    bank = with_series(still_bank(rows=rows, step_hours=step_hours), home_import_kw=1.0)
+    return with_batteries(bank, capacity_kwh=np.full((1, 1), 100.0))
+
+
+def moved(*rows: int, days: int = 1, step_hours: float = 1.0, asked_kw: float = 1.5) -> Shield:
+    """The shield after a control that asks in those rows for more than what fits. The usual rate is 5 %."""
     layer = shield(usual_interventions=0.05)
-    bank = with_series(still_bank(rows=round(24 * days / step_hours), step_hours=step_hours), home_import_kw=1.0)
-    guarded(with_batteries(bank, capacity_kwh=np.full((1, 1), 100.0)), Asks(in_rows(*rows, power=1.5)), layer)
+    bank = small(round(24 * days / step_hours), step_hours=step_hours)
+    guarded(bank, Asks(in_rows(*rows, power=asked_kw)), layer)
     return layer
 
 
@@ -98,6 +105,21 @@ def test_each_day_is_counted_apart() -> None:
 def test_a_day_has_as_many_rows_as_it_takes() -> None:
     assert moved(1, 5, 9, 13, step_hours=0.25).alarms == ()
     assert [alarm.row - 96 for alarm in moved(*range(15), step_hours=0.25).alarms] == [14]
+
+
+def test_an_episode_counts_its_days_from_its_own_beginning() -> None:
+    """The first one ends at noon with three interventions, which are not of the first day of the second."""
+    layer = shield(usual_interventions=0.05)
+
+    guarded(small(12), Asks(in_rows(0, 1, 2, power=1.5)), layer)
+    guarded(small(24), Asks(in_rows(9, 10, 13, 14, power=1.5)), layer)
+
+    assert rows_of(layer, "interventions") == [14]
+
+
+def test_less_than_a_watt_is_not_an_intervention() -> None:
+    assert moved(*range(24), asked_kw=1.0009).alarms == ()
+    assert rows_of(moved(*range(24), asked_kw=1.0011), "interventions") == [3]
 
 
 def test_without_a_usual_rate_nobody_counts_them() -> None:
@@ -205,9 +227,9 @@ def test_without_a_reason_nothing_sounds() -> None:
 
 
 class Tired(BatchSimulator):
-    """Its batteries take a little less than what they are told."""
+    """The battery of each home takes a little less than what it is told."""
 
-    lacks_kw = 0.0
+    lacks_kw: tuple[float, float] = (0.0, 0.0)
 
     def advance(self, order: Order, power_kw: Floats) -> Flows:
         flows = super().advance(order, power_kw)
@@ -216,16 +238,16 @@ class Tired(BatchSimulator):
         return replace(flows, unit_kw=unit)
 
 
-@pytest.mark.parametrize(("lacks_kw", "sounds"), [(0.06, True), (0.04, False)])
-def test_a_battery_that_does_not_follow_is_warned(lacks_kw: float, sounds: bool) -> None:
-    """The nominal power is 5 kW, and one hundredth of it is 0.05."""
-    simulator, layer = Tired(still_bank(rows=3), NoForecast(), 1), shield()
+@pytest.mark.parametrize(("lacks_kw", "sounds"), [((0.0, 0.06), True), ((0.04, 0.04), False)], ids=["one", "none"])
+def test_a_battery_that_does_not_follow_is_warned(lacks_kw: tuple[float, float], sounds: bool) -> None:
+    """The nominal power of both is 5 kW, and one hundredth of it is 0.05."""
+    simulator, layer = Tired(still_bank(homes=2, rows=3), NoForecast(), 1), shield()
     simulator.lacks_kw = lacks_kw
 
     run_episodes(simulator, Asks(lambda _: 1.0), layer)
 
     assert [(a.signal, a.effect, a.row) for a in layer.alarms] == [("equipment", "warn", FIRST_ROW)] * sounds
-    assert [a.value for a in layer.alarms] == pytest.approx([lacks_kw / 5.0] * sounds)
+    assert [a.value for a in layer.alarms] == pytest.approx([0.06 / 5.0] * sounds)
 
 
 def test_a_home_without_a_battery_has_nothing_to_follow() -> None:
@@ -298,6 +320,20 @@ def test_a_copy_that_begins_again_forgets_and_the_others_do_not() -> None:
     assert list(layer.alarms) == before
     assert len(before) == 1
     assert play(4) == [[False, True], [False, True], [False, True], [False, False]]
+
+
+def test_a_reason_that_lasts_sounds_again_only_in_the_copy_that_begins_again() -> None:
+    simulator, layer = begun(still_bank(), copies=2), shield()
+    doubts, spare = Asks(trusted=lambda _: False), Scripted([(SPARE_KW, 0.0)] * 4)
+
+    for copies in (np.arange(2), np.array([0])):
+        simulator.place(copies, Start(scenario=np.zeros(copies.size, np.int64)))
+        layer.reset(copies)
+        for _ in range(2):
+            view = simulator.view()
+            play_row(simulator, view, doubts.act(view), layer, fallback=spare)
+
+    assert [(alarm.copy, alarm.row) for alarm in layer.alarms] == [(0, FIRST_ROW), (1, FIRST_ROW)]
 
 
 def test_a_community_whose_scenario_is_over_is_not_watched() -> None:
