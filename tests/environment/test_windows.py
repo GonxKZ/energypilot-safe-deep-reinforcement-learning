@@ -293,7 +293,7 @@ def test_every_form_and_variant_can_be_asked_for_in_a_file(form: str) -> None:
         "communities": 2,
         "action": {"form": form, "rule": {"name": "self-consumption", "settings": {"charge": "flat-out"}}},
         "observation": {"history": True, "community": False},
-        "reward": {"service_price": 0.0},
+        "reward": {"carbon_price": 0.5},
         "safety": {"name": "boxes"},
         "fallback": {"name": "idle"},
     }
@@ -307,11 +307,11 @@ def test_every_form_and_variant_can_be_asked_for_in_a_file(form: str) -> None:
     assert obs.shape == (4, 2, 57 - 3 + 48)
     assert obs.abs().max() < 20
     assert torch.stack([step.cut for step in steps]).any(0).all()  # windows of a day
-    money = MoneyReward(RewardSettings(service_price=0.0)).terms(trace, bank).total()
+    money = MoneyReward(RewardSettings(carbon_price=0.5)).terms(trace, bank)
+    assert np.abs(money.carbon).max() > 0.1  # with the usual price it is zero, so the rewards would be others
     assert torch.stack([step.reward for step in steps]).numpy() == pytest.approx(
-        money / env.reference.scale[trace.flows.scenario][..., None], rel=1e-5, abs=1e-6
+        money.total() / env.reference.scale[trace.flows.scenario][..., None], rel=1e-5, abs=1e-6
     )
-    assert MoneyReward().terms(trace, bank).service.min() < 0  # with the usual price, they would be others
 
 
 def test_the_statistics_of_another_bank_can_be_used(bank: ScenarioBank) -> None:
