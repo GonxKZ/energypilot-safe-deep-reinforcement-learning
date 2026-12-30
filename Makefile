@@ -51,6 +51,10 @@ types: ## Pyright in its strict mode
 test: ## Every test that needs no data, no Docker and no graphics card
 	$(RUN) pytest
 
+.PHONY: search
+search: ## New examples for the properties, and many more than usual. The CI looks for them every week
+	$(RUN) pytest -m "hypothesis and not slow and not integration and not gpu" --hypothesis-profile search
+
 .PHONY: integration
 integration: ## The tests that install the package somewhere else, build the image or read downloaded data
 	$(RUN) pytest -m integration

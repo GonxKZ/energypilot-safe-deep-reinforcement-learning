@@ -14,6 +14,8 @@ make check                           # lint, tipos y pruebas: lo mínimo antes d
 
 Pytest se salta tres clases de pruebas si no se piden: `integration` (instalan el paquete en otro sitio, construyen la imagen o leen datos descargados), `slow` (aprendizajes largos) y `gpu`. Se piden con `-m`, por ejemplo `uv run --no-sync pytest -m integration`.
 
+Las pruebas de propiedades, las de Hypothesis, repiten siempre los mismos casos en el CI, para que un PR no falle por algo que no ha tocado. `make search` busca casos nuevos, y el CI lo hace cada semana. Si uno falla, el mensaje dice cómo repetirlo.
+
 ## Añadir un componente
 
 Un componente es lo que un archivo de configuración puede nombrar: un escenario, un pronóstico, un control. Se añade con un archivo en su carpeta de `src/energypilot`, sin tocar ningún otro:

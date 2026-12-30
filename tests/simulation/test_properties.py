@@ -175,7 +175,7 @@ def test_limits_are_never_upside_down_and_the_deadline_fits_in_them(simulator: S
 
 
 @given(communities(), st.lists(st.tuples(*[st.floats(-60, 60)] * 3), min_size=1, max_size=8))
-@settings(max_examples=50)
+@settings(max_examples=settings().max_examples // 2)  # each one plays several rows
 def test_no_unit_ever_holds_more_than_it_can_or_less_than_nothing(
     simulator: Simulator, asked: list[tuple[float, float, float]]
 ) -> None:
