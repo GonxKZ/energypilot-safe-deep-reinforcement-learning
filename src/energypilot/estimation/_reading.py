@@ -1,7 +1,7 @@
 """What the three estimators share: how they read the evidence and when they refuse to answer."""
 
 from abc import ABC, abstractmethod
-from math import isnan
+from math import isnan, nan
 from typing import TYPE_CHECKING, ClassVar
 
 from pydantic import Field
@@ -42,7 +42,7 @@ class EvidenceSettings(Settings):
     least_effective: float = Field(default=30.0, ge=0)  # windows, for whoever uses the weights
     most_outside: float = Field(default=0.10, ge=0, le=1)
     most_disagreement: float = Field(default=0.05, ge=0)  # of what the rule costs
-    rule_cost: float = Field(default=1.0, gt=0)  # in a row and in the units of the reward, which is already divided by it
+    rule_cost: float = Field(default=1.0, gt=0)  # of a row, in the units of the reward. In the project, that of an hour is 1
 
 
 class FromEvidence(ABC):
@@ -73,12 +73,13 @@ class FromEvidence(ABC):
         value, low, high = weekly_interval(said, weeks)
 
         starts = [weekly_interval(fit[:, 0], weeks)[0] for fit in v]
-        reference = limits.rule_cost * rows if budget is None else abs(weekly_interval(what.sum(1), weeks)[0])
+        apart = max(starts) - min(starts) if starts else nan
+        reference = limits.rule_cost * rows if budget is None else weekly_interval(what.sum(1), weeks)[0]
         signals = {
             "effective_sample": evidence.effective_sample,
             "outside": evidence.outside,
             "distance": evidence.distance,
-            "disagreement": _over(max(starts) - min(starts), reference) if starts else float("nan"),
+            "disagreement": apart / reference if reference else apart,  # zero if nobody spent: every fit that is left says so
         }
         reasons = list[str]()
         if wild:
@@ -99,8 +100,3 @@ class FromEvidence(ABC):
             signals=signals,
             reasons=tuple(reasons),
         )
-
-
-def _over(part: float, whole: float) -> float:
-    """What nobody spent leaves nothing to compare with: any disagreement is then too much."""
-    return part / whole if whole else float("inf") if part else 0.0

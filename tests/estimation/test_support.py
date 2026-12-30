@@ -1,10 +1,12 @@
 """How far a policy goes from what the record shows."""
 
+from dataclasses import replace
 from math import inf, isnan
 
 import pytest
 import torch
 from scipy.stats import chi2, ncx2
+from torch import Generator
 
 from energypilot.contracts.learning import Trajectories
 from energypilot.estimation._support import neighbour_distance, share_outside
@@ -53,11 +55,8 @@ def test_a_density_is_only_compared_with_those_of_as_many_numbers() -> None:
 def test_actions_that_are_all_as_likely_are_inside() -> None:
     """A rule that chooses at random among five powers one time out of five gives each of them at least 0.04."""
     data = noise(1000, 1, SIGMA, active=torch.ones(1))
-    flat = Trajectories(
-        **{**{name: getattr(data, name) for name in data.__dataclass_fields__}, "log_mu": torch.full((1000, 1), -3.2)}
-    )
 
-    assert share_outside(flat, torch.zeros(1000, 1)) == 0.0
+    assert share_outside(replace(data, log_mu=torch.full((1000, 1), -3.2)), torch.zeros(1000, 1)) == 0.0
 
 
 def test_without_density_nobody_knows_what_is_outside() -> None:
@@ -107,8 +106,9 @@ def test_the_distance_does_not_look_at_the_numbers_without_effect() -> None:
     assert neighbour_distance(data, elsewhere) == pytest.approx(neighbour_distance(data, data.action))
 
 
-def test_a_long_record_is_measured_in_some_of_its_rows() -> None:
+def test_a_long_record_is_measured_in_some_of_its_rows_and_each_number_in_its_own_units() -> None:
     data = noise(3000, 4, SIGMA, active=torch.ones(2))
+    data = replace(data, obs=1000 * torch.randn(3000, 5, 1, generator=Generator().manual_seed(0)))
 
     near = neighbour_distance(data, Normal((0.0, 0.0), SIGMA).sample(data.obs[:, 1:], data.active[:, 1:])[0], rows=500)
     far = neighbour_distance(data, data.action + 1.0, rows=500)

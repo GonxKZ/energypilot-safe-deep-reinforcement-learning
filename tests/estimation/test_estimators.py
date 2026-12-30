@@ -8,6 +8,7 @@ from math import isnan
 
 import pytest
 import torch
+from torch import Generator
 
 from energypilot.contracts.learning import Policy, Trajectories
 from energypilot.estimation._evidence import Evidence
@@ -26,6 +27,7 @@ from tests.estimation.problems import (
     Normal,
     every_window,
     noise,
+    some_windows,
     without_the_second_step_up,
 )
 
@@ -75,6 +77,18 @@ def test_the_weights_are_applied_to_the_reward_and_to_each_budget(*, normalized:
         assert estimator.read(seen).value == pytest.approx(VALUE)
         assert estimator.read(seen, budget=0).value == pytest.approx(UPS)
         assert estimator.read(seen, budget=1).value == pytest.approx(ROWS_IN_ONE)
+
+
+def test_without_normalizing_the_weights_are_left_as_they_are() -> None:
+    data = some_windows(Generator().manual_seed(0), weeks=2, each=5)
+    seen = evidence(data, Choices(EAGER), fits=(0.7,))
+    weight = seen.log_ratio.cumsum(1).exp()
+
+    # The fits expect 0.7 at the start and nothing afterwards. Only one of the two listens to them.
+    for estimator, guess in ((Importance, 0.0), (DoublyRobust, 0.7)):
+        plain, normalized = (estimator(WeightedSettings(normalized=choice)).read(seen).value for choice in (False, True))
+        assert plain == pytest.approx(guess + float((weight * data.reward).sum(1).mean()))
+        assert normalized == pytest.approx(guess + float((weight / weight.mean(0) * data.reward).sum(1).mean()))
 
 
 @pytest.mark.parametrize("budget", [-1, 2])
@@ -136,8 +150,8 @@ def test_when_the_fits_disagree_by_more_than_a_twentieth_of_what_the_rule_costs_
     same = Normal((0.0,), 0.05)
 
     for estimator in EVERYBODY:
-        assert estimator.read(evidence(data, same, fits=(0.0, 0.5, 1.1, 0.2, 0.3))).verdict == "reliable"
-        said = estimator.read(evidence(data, same, fits=(0.0, 0.5, 1.3, 0.2, 0.3)))
+        assert estimator.read(evidence(data, same, fits=(0.5, 0.0, 1.1, 0.2, 0.3))).verdict == "reliable"
+        said = estimator.read(evidence(data, same, fits=(0.5, 0.0, 1.3, 0.2, 0.3)))
         assert said.signals["disagreement"] == pytest.approx(1.3 / 24)
         assert said.verdict == "no reliable estimate"
         assert "disagree" in told(said)
@@ -149,6 +163,14 @@ def test_the_fits_of_a_budget_are_compared_with_what_the_record_spent() -> None:
     assert EVERYBODY[0].read(seen, budget=0).signals["disagreement"] == pytest.approx(0.04)
 
 
+def test_of_what_the_record_never_spends_only_nothing_can_be_expected() -> None:
+    data = replace(every_window(), cost=torch.zeros(1024, 3, 1))
+    nothing, something = (evidence(data, Choices(EAGER), fits=fits) for fits in ((0.0, 0.0), (0.0, 0.0001)))
+
+    assert EVERYBODY[0].read(nothing, budget=0).verdict == "reliable"
+    assert EVERYBODY[0].read(something, budget=0).verdict == "no reliable estimate"
+
+
 def test_every_reason_is_told() -> None:
     seen = replace(day(center=0.2), outside=0.5)
     seen = replace(seen, v=torch.cat([seen.v, seen.v + 2]), q=torch.cat([seen.q, seen.q]))
@@ -157,14 +179,19 @@ def test_every_reason_is_told() -> None:
 
 
 def test_a_fit_beyond_what_any_window_can_give_is_left_out_and_told() -> None:
-    data = every_window()  # no row gives more than 3, so no window gives more than 9
+    data = every_window()  # no row gives more than 3, so no window gives more than 9. A fourth row is the margin
     policy = Choices(EAGER)
 
-    said = FittedQ(EvidenceSettings()).read(evidence(data, policy, fits=(1.0, 1.0, 40.0)))
-    nobody = FittedQ(EvidenceSettings()).read(evidence(data, policy, fits=(-40.0, float("nan"))))
+    everybody = FittedQ(EvidenceSettings()).read(evidence(data, policy, fits=(-11.9, 11.9)))
+    of_the_recorded = evidence(data, policy, fits=(1.0, 1.0))
+    of_the_recorded.q[0, 5, 2] = 6.1  # in the last row, twice the largest one is the most
+    said = FittedQ(EvidenceSettings()).read(evidence(data, policy, fits=(1.0, 1.0, 12.1)))
+    nobody = FittedQ(EvidenceSettings()).read(evidence(data, policy, fits=(-12.1, float("nan"))))
 
+    assert "fits expect" not in told(everybody)
     assert (said.value, said.verdict) == (pytest.approx(1.0), "no reliable estimate")
     assert "1 of the 3 fits" in told(said)
+    assert "1 of the 2 fits" in told(FittedQ(EvidenceSettings()).read(of_the_recorded))
     assert isnan(nobody.value)
     assert nobody.verdict == "no reliable estimate"
 

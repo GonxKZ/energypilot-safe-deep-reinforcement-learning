@@ -126,6 +126,15 @@ def test_repeating_the_series_is_almost_the_truth(sat: Path) -> None:
     assert error["replay"] < error["importance-plain"]
 
 
+def test_every_answer_is_about_its_own_policy(sat: Path) -> None:
+    """Half of the record is at random, so even four weeks tell apart who charges in the dear hours."""
+    said = pl.read_csv(sat / "answers.csv").filter(pl.col("quantity") == "reward")
+
+    for method in ("fitted-q-by-hand", "fitted-q-regression-few"):
+        value = dict(said.filter(pl.col("method") == method).group_by("policy").agg(pl.col("value").mean()).iter_rows())
+        assert value["backwards"] < value["idle"] < value["rule"]
+
+
 def test_the_truth_is_that_of_the_first_study(sat: Path) -> None:
     """2,100 days are enough to tell it is the same problem: the report gives -1.509, -2.96 and -4.753."""
     truth = dict(pl.read_csv(sat / "truth.csv").select("policy", "reward").iter_rows())

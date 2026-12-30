@@ -132,6 +132,16 @@ def test_when_no_window_is_left_there_is_no_sample_and_the_guess_is_all_there_is
     assert weekly_interval(said, data.week)[0] == pytest.approx(0.5 + 0.75 + 0.75)  # rows in 1 of whoever always goes up
 
 
+def test_a_week_with_more_windows_does_not_weigh_more() -> None:
+    weight, what = torch.tensor([[1.0], [3.0], [2.0]]), torch.tensor([[1.0], [5.0], [7.0]])
+    nothing, week = torch.zeros(3, 1), torch.tensor([0, 0, 1])
+
+    said = corrected(weight.log(), what, nothing, nothing, week, normalized=True)
+
+    # The first week gives (1 x 1 + 3 x 5) / 2 = 8 and the second one 2 x 7 = 14. The mean weight is 2 in both.
+    assert weekly_interval(said, week)[0] == pytest.approx((8 + 14) / 2 / 2)
+
+
 def test_the_weights_do_not_overflow() -> None:
     """A policy much surer than the record multiplies its density in every row."""
     data = every_window()
