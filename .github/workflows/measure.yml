@@ -1,0 +1,326 @@
+name: Measure
+
+# Only for a draft: it goes away before the change is ready.
+on:
+  pull_request:
+    paths: [.github/workflows/measure.yml]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  times:
+    name: Measure times
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - run: make setup
+      - run: grep -m1 "model name" /proc/cpuinfo; grep "cpu MHz" /proc/cpuinfo
+      - run: |
+          uv run --no-sync python -m tests.controllers.decision_time
+      - run: |
+          uv run --no-sync python - <<'EOF'
+          from dataclasses import replace
+          from time import process_time
+          import numpy as np
+          from energypilot.controllers import mpc as module
+          from energypilot.controllers._program import Program
+          from energypilot.controllers.follow import Follow
+          from energypilot.controllers.mpc import Mpc, MpcSettings, plant_of
+          from energypilot.outcomes.bill import bill
+          from energypilot.outcomes.budgets import ServiceBudgets
+          from energypilot.registry import Choice
+          from energypilot.simulation.episode import run_episodes
+          from tests.contracts.pieces import boxes, community, rule, simulate
+
+          def told(name, trace, bank, days, more=""):
+              homes = len(bank.ids) * bank.series.load_kw.shape[2] * days / 7
+              used = ServiceBudgets().costs(trace).sum((0, 1, 2)) / homes
+              each = " ".join(f"{x:.3f}" for x in bill(trace, bank).sum(1))
+              print(f"{name:46s} cost {bill(trace, bank).sum() / homes:.3f} missing {used[0]:.3f} above {used[1]:.3f} {more} | {each}", flush=True)
+
+          class Counted(Program):
+              cold, spent = False, []
+              def solve(self, window):
+                  if self.cold:
+                      self._solver.clearSolver()
+                  self.steps, self.passes, start = 0, 0, process_time()
+                  found = super().solve(window)
+                  self.spent.append((1000 * (process_time() - start), self.steps, self.passes))
+                  return found
+              def _cheapest(self, low, high):
+                  found = super()._cheapest(low, high)
+                  self.steps += self._solver.getInfo().simplex_iteration_count
+                  self.passes += 1
+                  return found
+
+          class Blind(Counted):
+              """One pass: the plan does not know of the least power."""
+              def solve(self, window):
+                  return super().solve(replace(window, device_least_kw=np.zeros_like(window.device_least_kw)))
+
+          class Nearest(Mpc):
+              """What the plan of the project said: the order goes to the nearest of zero and the least power."""
+              def _row_of(self, plan, age, view, n):
+                  low, high, asked = super()._row_of(plan, age, view, n)
+                  device, least = view.devices, view.devices.least_kw[n]
+                  later = (device.rows_left[n] - 1) * view.step_hours * device.efficiency[n] * device.import_kw[n]
+                  due = device.target_kwh[n] - device.stored_kwh[n] > later
+                  weak = (asked > 0) & (asked < least)
+                  return low, high, np.where(weak, np.where(due | (2 * asked >= least), least, 0.0), asked)
+
+          def play(bank, days, name, control, program, forecaster, cold=False):
+              module.Program, program.cold = program, cold
+              Counted.spent.clear()
+              trace = run_episodes(simulate(bank, forecaster=forecaster), control, boxes())
+              x = np.array(Counted.spent)[len(bank.ids):]
+              more = f"ms median {np.median(x[:, 0]):.2f} p95 {np.percentile(x[:, 0], 95):.2f} mean {x[:, 0].mean():.2f}; steps median {np.median(x[:, 1]):.0f}; passes mean {x[:, 2].mean():.2f} max {x[:, 2].max():.0f}; fails {control.failures.sum()} overlaps {control.overlaps.sum()} of {len(x)}"
+              told(name, trace, bank, days, more)
+
+          for minutes in (60, 15):
+              bank = community(scenarios=1, homes=4, days=7, step_minutes=minutes)
+              for cold in (False, True):
+                  play(bank, 7, f"{minutes} min, {'cold' if cold else 'warm'}", Mpc(MpcSettings()), Counted, "persistence", cold)
+              play(bank, 7, f"{minutes} min, nearest", Nearest(MpcSettings()), Blind, "persistence")
+          EOF
+
+  whole:
+    name: Measure whole
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - run: make setup
+      - run: grep -m1 "model name" /proc/cpuinfo; grep "cpu MHz" /proc/cpuinfo
+      - run: |
+          uv run --no-sync python - <<'EOF'
+          from dataclasses import replace
+          from time import process_time
+          import numpy as np
+          from energypilot.controllers import mpc as module
+          from energypilot.controllers._program import Program
+          from energypilot.controllers.follow import Follow
+          from energypilot.controllers.mpc import Mpc, MpcSettings, plant_of
+          from energypilot.outcomes.bill import bill
+          from energypilot.outcomes.budgets import ServiceBudgets
+          from energypilot.registry import Choice
+          from energypilot.simulation.episode import run_episodes
+          from tests.contracts.pieces import boxes, community, rule, simulate
+
+          def told(name, trace, bank, days, more=""):
+              homes = len(bank.ids) * bank.series.load_kw.shape[2] * days / 7
+              used = ServiceBudgets().costs(trace).sum((0, 1, 2)) / homes
+              each = " ".join(f"{x:.3f}" for x in bill(trace, bank).sum(1))
+              print(f"{name:46s} cost {bill(trace, bank).sum() / homes:.3f} missing {used[0]:.3f} above {used[1]:.3f} {more} | {each}", flush=True)
+
+          class Counted(Program):
+              cold, spent = False, []
+              def solve(self, window):
+                  if self.cold:
+                      self._solver.clearSolver()
+                  self.steps, self.passes, start = 0, 0, process_time()
+                  found = super().solve(window)
+                  self.spent.append((1000 * (process_time() - start), self.steps, self.passes))
+                  return found
+              def _cheapest(self, low, high):
+                  found = super()._cheapest(low, high)
+                  self.steps += self._solver.getInfo().simplex_iteration_count
+                  self.passes += 1
+                  return found
+
+          class Blind(Counted):
+              """One pass: the plan does not know of the least power."""
+              def solve(self, window):
+                  return super().solve(replace(window, device_least_kw=np.zeros_like(window.device_least_kw)))
+
+          class Nearest(Mpc):
+              """What the plan of the project said: the order goes to the nearest of zero and the least power."""
+              def _row_of(self, plan, age, view, n):
+                  low, high, asked = super()._row_of(plan, age, view, n)
+                  device, least = view.devices, view.devices.least_kw[n]
+                  later = (device.rows_left[n] - 1) * view.step_hours * device.efficiency[n] * device.import_kw[n]
+                  due = device.target_kwh[n] - device.stored_kwh[n] > later
+                  weak = (asked > 0) & (asked < least)
+                  return low, high, np.where(weak, np.where(due | (2 * asked >= least), least, 0.0), asked)
+
+          def play(bank, days, name, control, program, forecaster, cold=False):
+              module.Program, program.cold = program, cold
+              Counted.spent.clear()
+              trace = run_episodes(simulate(bank, forecaster=forecaster), control, boxes())
+              x = np.array(Counted.spent)[len(bank.ids):]
+              more = f"ms median {np.median(x[:, 0]):.2f} p95 {np.percentile(x[:, 0], 95):.2f} mean {x[:, 0].mean():.2f}; steps median {np.median(x[:, 1]):.0f}; passes mean {x[:, 2].mean():.2f} max {x[:, 2].max():.0f}; fails {control.failures.sum()} overlaps {control.overlaps.sum()} of {len(x)}"
+              told(name, trace, bank, days, more)
+
+          import highspy
+
+          class Whole(Program):
+              """The same problem with whole numbers: charge or discharge, and charger on or off."""
+              def __init__(self, plant, least, most, **kw):
+                  super().__init__(plant, **kw)
+                  s, x, n = self._solver, self._at, self._columns
+                  h, b, d = x.taken.shape
+                  cars = [(k, i, j) for k, i, j in np.ndindex(h, b, d) if least[i, j] > 0]
+                  many = h * b + len(cars)
+                  s.addVars(many, np.zeros(many), np.ones(many))
+                  columns = np.arange(n, n + many, dtype=np.int32)
+                  s.changeColsIntegrality(many, columns, np.full(many, highspy.HighsVarType.kInteger))
+                  P = self._battery_kw
+                  def row(low, high, column, whole, value):
+                      s.addRow(low, high, 2, np.array([column, whole], np.int32), np.array([1.0, value]))
+                  for m, (k, i) in enumerate(np.ndindex(h, b)):
+                      row(-np.inf, 0.0, x.charge[k, i], n + m, -P[i])
+                      row(-np.inf, P[i], x.discharge[k, i], n + m, P[i])
+                  for m, (k, i, j) in enumerate(cars):
+                      row(-np.inf, 0.0, x.taken[k, i, j], n + h * b + m, -most[i, j])
+                      row(0.0, np.inf, x.taken[k, i, j], n + h * b + m, -least[i, j])
+                  s.setOptionValue("mip_rel_gap", 1e-3)
+                  print("whole numbers:", many, flush=True)
+              def solve(self, window):
+                  return super().solve(replace(window, device_least_kw=np.zeros_like(window.device_least_kw)))
+
+          class Both(Mpc):
+              rows = []
+              def __init__(self, settings, leads):
+                  super().__init__(settings)
+                  self._leads = leads
+              def _program(self, view, n, rows):
+                  s, outer = self._settings, self
+                  kw = dict(rows=rows, periods=2, missing_price=s.missing_price, excess_price=s.excess_price)
+                  plant = plant_of(view, n, s)
+                  lp, other = Program(plant, **kw), Whole(plant, view.devices.least_kw[n], view.devices.import_kw[n], **kw)
+                  class Pair:
+                      def solve(self, window):
+                          a = process_time(); one = lp.solve(window); b = process_time(); two = other.solve(window); c = process_time()
+                          outer.rows.append((1000 * (b - a), 1000 * (c - b), one.cost, two.cost))
+                          return one if outer._leads == "passes" else two
+                  return Pair()
+
+          bank = community(scenarios=4, homes=4, days=7)
+          for leads in ("passes", "whole"):
+              Both.rows.clear()
+              control = Both(MpcSettings(), leads)
+              trace = run_episodes(simulate(bank, forecaster="persistence"), control, boxes())
+              x = np.array(control.rows)[4:]
+              over = 100 * (x[:, 2] / x[:, 3] - 1)
+              told(f"leads {leads}", trace, bank, 7, f"passes ms median {np.median(x[:, 0]):.2f} mean {x[:, 0].mean():.2f} p95 {np.percentile(x[:, 0], 95):.2f}; whole ms median {np.median(x[:, 1]):.1f} mean {x[:, 1].mean():.1f} p95 {np.percentile(x[:, 1], 95):.1f} max {x[:, 1].max():.0f}; plan of the passes above the whole one: median {np.median(over):.3f} % p95 {np.percentile(over, 95):.3f} % max {over.max():.3f} %")
+          EOF
+
+  costs:
+    name: Measure costs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - run: make setup
+      - run: grep -m1 "model name" /proc/cpuinfo; grep "cpu MHz" /proc/cpuinfo
+      - run: |
+          uv run --no-sync energypilot evaluate --config configs/evaluation/reference-controls.yaml
+      - run: |
+          uv run --no-sync python - <<'EOF'
+          from dataclasses import replace
+          from time import process_time
+          import numpy as np
+          from energypilot.controllers import mpc as module
+          from energypilot.controllers._program import Program
+          from energypilot.controllers.follow import Follow
+          from energypilot.controllers.mpc import Mpc, MpcSettings, plant_of
+          from energypilot.outcomes.bill import bill
+          from energypilot.outcomes.budgets import ServiceBudgets
+          from energypilot.registry import Choice
+          from energypilot.simulation.episode import run_episodes
+          from tests.contracts.pieces import boxes, community, rule, simulate
+
+          def told(name, trace, bank, days, more=""):
+              homes = len(bank.ids) * bank.series.load_kw.shape[2] * days / 7
+              used = ServiceBudgets().costs(trace).sum((0, 1, 2)) / homes
+              each = " ".join(f"{x:.3f}" for x in bill(trace, bank).sum(1))
+              print(f"{name:46s} cost {bill(trace, bank).sum() / homes:.3f} missing {used[0]:.3f} above {used[1]:.3f} {more} | {each}", flush=True)
+
+          class Counted(Program):
+              cold, spent = False, []
+              def solve(self, window):
+                  if self.cold:
+                      self._solver.clearSolver()
+                  self.steps, self.passes, start = 0, 0, process_time()
+                  found = super().solve(window)
+                  self.spent.append((1000 * (process_time() - start), self.steps, self.passes))
+                  return found
+              def _cheapest(self, low, high):
+                  found = super()._cheapest(low, high)
+                  self.steps += self._solver.getInfo().simplex_iteration_count
+                  self.passes += 1
+                  return found
+
+          class Blind(Counted):
+              """One pass: the plan does not know of the least power."""
+              def solve(self, window):
+                  return super().solve(replace(window, device_least_kw=np.zeros_like(window.device_least_kw)))
+
+          class Nearest(Mpc):
+              """What the plan of the project said: the order goes to the nearest of zero and the least power."""
+              def _row_of(self, plan, age, view, n):
+                  low, high, asked = super()._row_of(plan, age, view, n)
+                  device, least = view.devices, view.devices.least_kw[n]
+                  later = (device.rows_left[n] - 1) * view.step_hours * device.efficiency[n] * device.import_kw[n]
+                  due = device.target_kwh[n] - device.stored_kwh[n] > later
+                  weak = (asked > 0) & (asked < least)
+                  return low, high, np.where(weak, np.where(due | (2 * asked >= least), least, 0.0), asked)
+
+          def play(bank, days, name, control, program, forecaster, cold=False):
+              module.Program, program.cold = program, cold
+              Counted.spent.clear()
+              trace = run_episodes(simulate(bank, forecaster=forecaster), control, boxes())
+              x = np.array(Counted.spent)[len(bank.ids):]
+              more = f"ms median {np.median(x[:, 0]):.2f} p95 {np.percentile(x[:, 0], 95):.2f} mean {x[:, 0].mean():.2f}; steps median {np.median(x[:, 1]):.0f}; passes mean {x[:, 2].mean():.2f} max {x[:, 2].max():.0f}; fails {control.failures.sum()} overlaps {control.overlaps.sum()} of {len(x)}"
+              told(name, trace, bank, days, more)
+
+          def window(bank, days, name):
+              start = process_time()
+              plan = Choice(name="window-lp").make("energypilot.oracles").solve(bank)
+              spent = process_time() - start
+              trace = run_episodes(simulate(bank), Follow(plan, "window-lp"), boxes())
+              paid = bill(trace, bank).sum(1)
+              told(name, trace, bank, days, f"{spent / len(bank.ids):.1f} s of processor for each community; above its plan % {np.round(100 * (paid / plan.objective - 1), 3)}; missing kWh {trace.flows.missing_kwh.sum():.4f}")
+
+          for minutes in (60, 15):
+              bank = community(scenarios=4, homes=4, days=7, step_minutes=minutes)
+              print(f"--- {minutes} min", flush=True)
+              for name in ("idle", "self-consumption", "tuned-rule"):
+                  told(name, run_episodes(simulate(bank, forecaster="persistence"), rule(name), boxes()), bank, 7)
+              for forecaster in ("persistence", "perfect"):
+                  play(bank, 7, f"mpc {forecaster}", Mpc(MpcSettings()), Counted, forecaster)
+                  play(bank, 7, f"mpc {forecaster}, nearest", Nearest(MpcSettings()), Blind, forecaster)
+                  play(bank, 7, f"mpc {forecaster}, output power", Mpc(MpcSettings(output="power")), Counted, forecaster)
+              window(bank, 7, "window-lp followed")
+          bank = community(scenarios=4, homes=4, days=7)
+          for forecaster in ("persistence", "perfect"):
+              for hours in (12, 48):
+                  play(bank, 7, f"mpc {forecaster}, {hours} h", Mpc(MpcSettings(horizon_hours=hours)), Counted, forecaster)
+          window(community(scenarios=2, homes=4, days=28), 28, "window-lp followed, 28 days")
+          EOF

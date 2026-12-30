@@ -1,0 +1,11 @@
+# The rivals that an agent will have to beat, from the simplest to a plan made with the future known. The homes are
+# invented: this shows how the rivals are compared, not a result.
+scenario: { name: synthetic, settings: { scenarios: 4, days: 7 } }
+forecaster: { name: persistence } # the same for every control that asks for one
+controllers:
+  - { name: idle }
+  - { name: self-consumption }
+  - { name: tuned-rule }
+  - { name: mpc }
+oracles: [{ name: best-plan }]
+safety: { name: boxes }

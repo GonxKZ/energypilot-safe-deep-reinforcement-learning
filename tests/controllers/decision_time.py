@@ -30,18 +30,18 @@ class Timed:
         before = process_time()
         order = self._control.act(view)
         self.spent_ms.append(1000 * (process_time() - before))
-        self.clock_mhz.append(clock_mhz())
+        self.clock_mhz.append(float(np.median([float(speed) for speed in told("cpu MHz")])))
         return order
 
 
-def clock_mhz() -> float:
-    """Median speed of the cores, or not a number where nobody tells it."""
-    told = Path("/sys/devices/system/cpu").glob("cpu[0-9]*/cpufreq/scaling_cur_freq")
-    speeds = [int(file.read_text()) / 1000 for file in told]
-    return float(np.median(speeds)) if speeds else float("nan")
+def told(name: str) -> list[str]:
+    """What Linux says of every core of the processor."""
+    lines = Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines()
+    return [line.partition(":")[2].strip() for line in lines if line.startswith(name)]
 
 
 def main() -> None:
+    typer.echo(told("model name")[0])
     for minutes in (60, 15):
         control = Timed(rule("mpc"))
         run_episodes(simulate(community(scenarios=1, homes=4, days=7, step_minutes=minutes)), control, boxes())
