@@ -12,6 +12,7 @@ import pytest
 from polars.testing import assert_frame_equal
 
 from energypilot.evaluation.match import evaluate, match, solve
+from energypilot.provenance import memory_mb
 from energypilot.registry import Choice
 from tests.conftest import Offer
 from tests.contracts.doubles import Replay
@@ -89,6 +90,18 @@ def test_fewer_copies_take_less_memory() -> None:
     few, all_of_them = most_mb(2), most_mb(16)
 
     assert few < all_of_them / 2, (few, all_of_them)
+
+
+def test_each_process_tells_its_own_memory() -> None:
+    ballast = b"x" * (400 * 2**20)  # only this process has it
+
+    most = match(community(scenarios=2, days=1), [candidate("idle")], processes=2, copies=1).largest_process_mb
+
+    mine = memory_mb()
+    assert ballast
+    assert most is not None
+    assert mine is not None
+    assert 50 < most < mine - 200
 
 
 def test_a_bound_follows_the_plan_of_its_oracle(offer: Offer) -> None:

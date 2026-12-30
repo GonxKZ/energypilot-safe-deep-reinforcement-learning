@@ -369,7 +369,8 @@ def test_the_groups_the_processes_and_the_times_do_not_change_the_files(written:
     timed = pl.read_csv(shared / "indicators.csv")
     assert timed["decision_ms"].is_not_null().sum() == 3  # once for each control, in the first scenario
     assert timed.drop("decision_ms", "decision_ms_p95").equals(pl.read_csv(alone / "indicators.csv"))
-    assert json.loads((shared / "manifest.json").read_text())["largest_child_mb"] > 50
+    for folder in (alone, shared):
+        assert json.loads((folder / "manifest.json").read_text())["largest_process_mb"] > 50
 
 
 @pytest.mark.parametrize("clean", [True, False, None])

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import JsonValue
 
 from energypilot import provenance
 from energypilot.registry import Settings
@@ -41,8 +42,16 @@ def test_a_finished_run_tells_everything_about_itself(tmp_path: Path) -> None:
     assert manifest["precision"] == "float64"
     assert manifest["duration_s"] >= 0
     assert manifest["memory_mb"] > 1
-    assert manifest["largest_child_mb"] > 1  # that of git, at least
     assert {"started", "commit", "clean", "processor", "cores", "gpus", "frequency_ghz"} < set(manifest)
+
+
+def test_what_is_measured_meanwhile_goes_with_the_rest(tmp_path: Path) -> None:
+    measured: dict[str, JsonValue] = {}
+
+    with recorded("paint", Paint(), tmp_path, measured=measured) as folder:
+        measured["brushes"] = 3
+
+    assert read(folder / "manifest.json")["brushes"] == 3
 
 
 @pytest.mark.parametrize("clean", [True, False, None])

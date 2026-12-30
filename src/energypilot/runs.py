@@ -3,10 +3,9 @@
 import hashlib
 import json
 import os
-import resource
 import shlex
 import sys
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -45,8 +44,12 @@ def recorded(
     *,
     seeds: Sequence[int] = (),
     banks: Sequence[ScenarioBank] = (),
+    measured: Mapping[str, JsonValue] | None = None,
 ) -> Generator[Path]:
-    """Open a new folder inside ``runs`` and give its path. At the end it says whether the run finished or why not."""
+    """Open a new folder inside ``runs`` and give its path. At the end it says whether the run finished or why not.
+
+    ``measured`` also goes in the manifest. It is read at the end, so that the block can fill it in meanwhile.
+    """
     settings, words = config.model_dump(mode="json"), ["energypilot", *sys.argv[1:]]
     for word in (*words, str(runs)):
         try:
@@ -79,15 +82,10 @@ def recorded(
         spent: dict[str, JsonValue] = {
             "duration_s": round(perf_counter() - began, 3),
             "frequency_ghz": pace.mean_ghz and round(pace.mean_ghz, 3),
-            "memory_mb": _most_memory(resource.RUSAGE_SELF),
-            "largest_child_mb": _most_memory(resource.RUSAGE_CHILDREN),  # of the processes that it started, one by one
+            "memory_mb": provenance.memory_mb(),
         }
-        write_json(folder / "manifest.json", manifest | spent)
+        write_json(folder / "manifest.json", {**manifest, **spent, **(measured or {})})
         write_json(folder / "status.json", status)
-
-
-def _most_memory(whose: int) -> int:
-    return resource.getrusage(whose).ru_maxrss // 1024  # Linux gives it in KiB
 
 
 def _new_folder(runs: Path, name: str, settings: dict[str, JsonValue]) -> Path:

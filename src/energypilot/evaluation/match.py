@@ -17,6 +17,7 @@ from energypilot.evaluation.candidate import CONTROLLERS, FORECASTING, ORACLES, 
 from energypilot.evaluation.example import week_of
 from energypilot.evaluation.scoring import labelled, score
 from energypilot.metrics._indicator import weeks
+from energypilot.provenance import memory_mb
 from energypilot.simulation.batch import BatchSimulator
 from energypilot.simulation.episode import run_episodes
 
@@ -27,6 +28,7 @@ type Plans = Mapping[str, Plan]
 class Match:
     scores: pl.DataFrame  # a row for each method, seed, scenario and metric
     week: pl.DataFrame  # the first week of the first scenario, row by row, of every method
+    largest_process_mb: int | None  # the most that one of those that played had at once, if the system tells it
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -37,6 +39,15 @@ class _Table:
     candidates: Sequence[Candidate]
     plans: Plans
     seed: int
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _Part:
+    """What a group leaves."""
+
+    scores: pl.DataFrame
+    week: pl.DataFrame | None  # only the group that has the first scenario
+    memory_mb: int | None
 
 
 def evaluate(
@@ -79,9 +90,12 @@ def match(
     else:
         with start(processes, _sit_down, table) as pool:
             parts = list(pool.map(_play_here, *zip(*groups, strict=True)))
-    scores = pl.concat([scores for scores, _ in parts])
     order = [pl.col("method").cast(pl.Enum(names)), pl.col("seed"), pl.col("scenario").cast(pl.Enum(bank.ids))]
-    return Match(scores.sort(order, maintain_order=True), pl.concat([week for _, week in parts if week is not None]))
+    return Match(
+        scores=pl.concat([part.scores for part in parts]).sort(order, maintain_order=True),
+        week=pl.concat([part.week for part in parts if part.week is not None]),
+        largest_process_mb=max((part.memory_mb for part in parts if part.memory_mb), default=None),
+    )
 
 
 def solve(bank: ScenarioBank, candidates: Sequence[Candidate]) -> dict[str, Plan]:
@@ -113,7 +127,7 @@ def _groups(scenarios: int, together: int) -> Iterator[Ints]:
         yield np.arange(first, min(first + step, scenarios))
 
 
-def _play_group(table: _Table, who: int, some: Ints) -> tuple[pl.DataFrame, pl.DataFrame | None]:
+def _play_group(table: _Table, who: int, some: Ints) -> _Part:
     bank, candidate = table.bank, table.candidates[who]
     trace, layer = play(bank, candidate, some, plan=table.plans.get(candidate.method), seed=table.seed)
     seeds = np.repeat(np.asarray(candidate.seeds), some.size)
@@ -121,7 +135,8 @@ def _play_group(table: _Table, who: int, some: Ints) -> tuple[pl.DataFrame, pl.D
     # The layer counts its alarms, and a trace knows nothing about them.
     raised = np.bincount([alarm.copy for alarm in layer.alarms], minlength=seeds.size) / weeks(trace)
     alarms = labelled({"alarms": raised}, bank, trace.flows.scenario[0], method=candidate.method, seeds=seeds)
-    return pl.concat([scores, alarms]), week_of(trace, bank, candidate.method) if some[0] == 0 else None
+    week = week_of(trace, bank, candidate.method) if some[0] == 0 else None
+    return _Part(pl.concat([scores, alarms]), week, memory_mb())
 
 
 _seated: list[_Table] = []  # in a process of the pool, the only thing that every group shares
@@ -131,5 +146,5 @@ def _sit_down(table: _Table) -> None:
     _seated[:] = [table]
 
 
-def _play_here(who: int, some: Ints) -> tuple[pl.DataFrame, pl.DataFrame | None]:
+def _play_here(who: int, some: Ints) -> _Part:
     return _play_group(_seated[0], who, some)

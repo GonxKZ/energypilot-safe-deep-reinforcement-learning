@@ -15,6 +15,7 @@ from pydantic import JsonValue
 PACKAGE = Path(__file__).parent
 CORES = Path("/sys/devices/system/cpu")
 NVIDIA = Path("/proc/driver/nvidia/gpus")
+STATUS = Path("/proc/self/status")
 
 
 def source(package: Path = PACKAGE) -> dict[str, JsonValue]:
@@ -64,6 +65,15 @@ def _field(file: Path, name: str) -> str:
     except OSError:
         return ""
     return found[1] if found else ""
+
+
+def memory_mb() -> int | None:
+    """The most that this process has had at once, or None if the system does not tell.
+
+    ``getrusage`` is no use: Linux gives a new process the highest mark of whoever started it.
+    """
+    most = _field(STATUS, "VmHWM")  # as "123456 kB"
+    return int(most.split()[0]) // 1024 if most else None
 
 
 def frequency_ghz() -> float | None:

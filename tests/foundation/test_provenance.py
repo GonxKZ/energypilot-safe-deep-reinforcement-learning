@@ -94,6 +94,29 @@ def test_the_machine_has_a_processor_and_maybe_gpus(tmp_path: Path, monkeypatch:
     assert provenance.machine()["gpus"] == []
 
 
+def test_the_memory_is_that_of_the_process_and_not_of_whoever_started_it() -> None:
+    """Linux gives a new process the highest mark of its parent, and ``getrusage`` would tell that one."""
+    ballast = b"x" * (200 * 2**20)
+
+    told = subprocess.run(
+        [sys.executable, "-c", "from energypilot import provenance; print(provenance.memory_mb())"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    mine = provenance.memory_mb()
+    assert mine is not None
+    assert mine >= len(ballast) // 2**20
+    assert 1 < int(told.stdout) < mine / 2
+
+
+def test_a_system_that_does_not_tell_its_memory_is_not_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(provenance, "STATUS", tmp_path / "nothing")
+
+    assert provenance.memory_mb() is None
+
+
 def test_the_mean_frequency_is_that_of_the_readings(monkeypatch: pytest.MonkeyPatch) -> None:
     readings = iter([1.0, 2.0, 3.0])
     monkeypatch.setattr(provenance, "frequency_ghz", lambda: next(readings, 2.0))

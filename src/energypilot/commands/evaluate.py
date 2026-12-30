@@ -8,7 +8,7 @@ from typing import Annotated, Any, Self
 
 import polars as pl
 import typer
-from pydantic import AfterValidator, BeforeValidator, Field, NonNegativeInt, model_validator
+from pydantic import AfterValidator, BeforeValidator, Field, JsonValue, NonNegativeInt, model_validator
 
 from energypilot.config import load, offered_by, runs_folder
 from energypilot.contracts.control import ForecasterFactory
@@ -209,8 +209,10 @@ def play(config: Evaluation, name: str, runs: Path | None, *, processes: int = 1
     bank: ScenarioBank = config.scenario.make(SCENARIOS)
     everybody = candidates(config)
     seeds = sorted({seed for one in everybody for seed in one.seeds})
-    with recorded(name, config, runs, seeds=seeds, banks=[bank]) if runs else nullcontext() as folder:
+    measured: dict[str, JsonValue] = {}
+    with recorded(name, config, runs, seeds=seeds, banks=[bank], measured=measured) if runs else nullcontext() as folder:
         done = match(bank, everybody, processes=processes, copies=copies, seed=config.seed)
+        measured["largest_process_mb"] = done.largest_process_mb
         scores = pl.concat([done.scores, latency(bank, everybody, seed=config.seed)]) if timing else done.scores
         told, files = table(config, bank, scores), {"indicators": indicators(scores), "week": done.week}
         if asked := config.compare:
