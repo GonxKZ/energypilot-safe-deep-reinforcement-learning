@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from energypilot.contracts.arrays import Floats
+from energypilot.contracts.arrays import Floats, Ints
 from energypilot.contracts.scenario import ScenarioBank
 from energypilot.contracts.simulation import StepRecord
 from energypilot.metrics._indicator import Indicator, lived, offer
@@ -27,7 +27,8 @@ def _daily(trace: StepRecord, bank: ScenarioBank) -> Floats:
     day = np.zeros(f.row.shape, np.int64)
     day[1:] = np.cumsum(weekday[1:] != weekday[:-1], axis=0)
     highest = np.zeros((day.max() + 1, day.shape[1]))
-    np.maximum.at(highest, (day, np.arange(day.shape[1])), kw)
+    copies: Ints = np.indices(day.shape)[1]
+    np.maximum.at(highest, (day, copies), kw)
     return highest.sum(0) / (np.where(f.live, day, 0).max(0) + 1)
 
 

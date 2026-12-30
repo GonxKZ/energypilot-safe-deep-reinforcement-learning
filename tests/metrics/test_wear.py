@@ -1,6 +1,6 @@
 """The cycles of a battery, counted as the standard says, and the life they take."""
 
-from collections import Counter
+from collections import defaultdict
 
 import numpy as np
 import pytest
@@ -16,7 +16,7 @@ from tests.outcomes.days import play
 def counted(history: list[float]) -> dict[float, float]:
     """Cycles of every range, as in the tables of the standard."""
     cycles = rainflow(np.array(history))
-    table: Counter[float] = Counter()
+    table: defaultdict[float, float] = defaultdict(float)
     for ranges, times in ((cycles.full, 1.0), (cycles.rises, 0.5), (cycles.falls, 0.5)):
         for one in ranges:
             table[round(float(one), 9)] += times

@@ -81,7 +81,7 @@ def _weeks(who: Who, when: When) -> Measure:
         """Weeks counted from the beginning of the scenario. The last one may be shorter."""
         any_over = (_excess(trace, bank, who, when) > 0).any(-1)
         rows = round(HOURS_OF_A_WEEK / trace.flows.step_hours)
-        firsts = np.arange(0, any_over.shape[0], rows)
+        firsts = np.arange(0, len(any_over), rows)
         with_any = np.logical_or.reduceat(any_over, firsts, axis=0).sum(0)
         return with_any / np.ceil(trace.flows.live.sum(0) / rows)
 
