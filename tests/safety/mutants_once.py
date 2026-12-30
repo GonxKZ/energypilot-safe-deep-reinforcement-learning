@@ -191,7 +191,19 @@ def child(name, source, tests, output):
     try:
         code = int(
             pytest.main(
-                ["-x", "-q", "--no-header", "--tb=line", "-p", "no:cacheprovider", "--hypothesis-profile", "quick", *tests]
+                [
+                    "-x",
+                    "-q",
+                    "--no-header",
+                    "--tb=line",
+                    "-p",
+                    "no:cacheprovider",
+                    "-W",
+                    "ignore::pytest.PytestAssertRewriteWarning",
+                    "--hypothesis-profile",
+                    "quick",
+                    *tests,
+                ]
             )
         )
     except BaseException:
