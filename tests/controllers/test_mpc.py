@@ -89,19 +89,33 @@ def test_with_the_output_power_it_asks_for_exactly_what_it_planned() -> None:
 
 
 @pytest.mark.parametrize(
-    ("target", "rows", "asked"),
+    ("lacks", "asked"),
     [
-        pytest.param(20.0 + 0.8 * 3.0, 6, 3.0, id="what the plan says"),
-        pytest.param(20.0 + 0.8 * 0.8, 6, 1.4, id="over half of the least power, the least power"),
-        pytest.param(20.0 + 0.8 * 0.6, 6, 0.0, id="under half of it, nothing yet"),
-        pytest.param(20.0 + 0.8 * 0.6, 1, 1.4, id="but not if the car would leave without it"),
-        pytest.param(20.0, 1, 0.0, id="it has what it asked for"),
+        pytest.param(3.0, 3.0, id="all of it in the first row, because later is not cheaper"),
+        pytest.param(0.6, 1.4, id="what is under the least power of the charger, at that power"),
+        pytest.param(0.0, 0.0, id="nothing"),
     ],
 )
-def test_a_charger_is_not_asked_for_less_than_its_least_power(target: float, rows: int, asked: float) -> None:
-    bank = with_session(day(), first=NOW, rows=rows, arrival=20.0, target=target)
+def test_a_car_gets_what_it_lacks_with_a_power_that_its_charger_can_give(lacks: float, asked: float) -> None:
+    bank = with_session(day(), first=NOW, rows=6, arrival=20.0, target=20.0 + 0.8 * lacks)
 
     assert order(bank).device_kw[0, 0, CAR] == pytest.approx(asked)
+
+
+def test_pieces_too_small_for_the_charger_are_gathered_in_fewer_rows() -> None:
+    """The home takes 1 kW and already pays a peak of 2 kW, and the car needs 3 kWh in three rows.
+
+    With 1 kW in each row the peak would not go up, but the charger starts at 1.4 kW. That energy fills two rows at the
+    least power, and what is left over goes to both of them: 1.5 kW, and a peak of 2.5 kW.
+    """
+    bank = replace(day(load_kw=1.0), peak_price=np.array([4.0]))
+    bank = with_batteries(bank, power_kw=np.array([[0.0]]))
+    bank = with_session(bank, first=NOW, rows=3, arrival=20.0, target=20.0 + 0.8 * 3)
+
+    _, plan = plan_of(view_of(bank, peak_kw=np.array([[2.0]])))
+
+    assert plan.device_kw[:4, 0, CAR].tolist() == pytest.approx([1.5, 1.5, 0.0, 0.0])
+    assert plan.x.peak[0].item() == pytest.approx(2.5)
 
 
 def test_the_peak_that_is_already_paid_is_free_and_the_one_of_the_next_month_starts_again() -> None:

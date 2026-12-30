@@ -6,6 +6,7 @@ Nothing here comes from ``controllers/_program.py`` except the shape of the data
 
 from dataclasses import dataclass, field
 from itertools import pairwise
+from typing import Literal
 
 import numpy as np
 from scipy.optimize import linprog
@@ -106,12 +107,12 @@ class Model:
     bounds: list[tuple[float, float]] = field(default_factory=list[tuple[float, float]])
     equal: list[tuple[Terms, float]] = field(default_factory=list[tuple[Terms, float]])
     below: list[tuple[Terms, float]] = field(default_factory=list[tuple[Terms, float]])
-    whole: list[int] = field(default_factory=list[int])  # 1 for the unknowns that can only be whole numbers
+    whole: list[Literal[0, 1]] = field(default_factory=list[Literal[0, 1]])  # 1 if it can only be a whole number
 
     def new(self, *, low: float = 0.0, high: float = np.inf, cost: float = 0.0, whole: bool = False) -> int:
         self.bounds.append((low, high))
         self.cost.append(cost)
-        self.whole.append(int(whole))
+        self.whole.append(1 if whole else 0)
         return len(self.cost) - 1
 
     def solve(self) -> float:
