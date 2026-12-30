@@ -89,7 +89,7 @@ def _window(bank: ScenarioBank, view: View, g: int) -> Window:
         community_import_kw=series.community_import_kw[g, rows],
         community_export_kw=series.community_export_kw[g, rows],
         battery_kwh=battery.stored_kwh[g],
-        battery_floor_kwh=np.broadcast_to(floor, plugged.shape[:2]),
+        battery_floor_kwh=floor,
         battery_full_kwh=battery.full_kwh[g],
         device_kwh=view.devices.stored_kwh[g],
         device_least_kw=view.devices.least_kw[g],

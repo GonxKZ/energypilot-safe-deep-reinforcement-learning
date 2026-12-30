@@ -158,7 +158,7 @@ def window_of(view: View, ahead: Outlook, n: int, settings: MpcSettings) -> Wind
         community_import_kw=np.full(h, view.community_import_kw[n]),
         community_export_kw=np.full(h, view.community_export_kw[n]),
         battery_kwh=battery.stored_kwh[n],
-        battery_floor_kwh=np.broadcast_to(np.minimum(battery.floor_kwh[n], battery.stored_kwh[n]), by_home),
+        battery_floor_kwh=np.minimum(battery.floor_kwh[n], battery.stored_kwh[n]),
         battery_full_kwh=battery.full_kwh[n],
         device_kwh=device.stored_kwh[n],
         device_least_kw=device.least_kw[n],

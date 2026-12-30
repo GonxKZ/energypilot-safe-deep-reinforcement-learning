@@ -52,7 +52,7 @@ class Window:
     community_import_kw: Floats  # [H]
     community_export_kw: Floats  # [H]
     battery_kwh: Floats  # [B] at the start
-    battery_floor_kwh: Floats  # [H, B]
+    battery_floor_kwh: Floats  # [B]
     battery_full_kwh: Floats  # [B]
     device_kwh: Floats  # [B, D] at the start, in those that are plugged in
     device_least_kw: Floats  # [B, D] with less than this a charger does not start

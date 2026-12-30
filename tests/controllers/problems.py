@@ -44,8 +44,6 @@ def drawn(seed: int, plant: Plant | None = None, *, rows: int | None = None) -> 
     full = plant.battery_capacity_kwh * rng.uniform(0.9, 1.0, homes)
     floor = 0.1 * plant.battery_capacity_kwh
     stored = rng.uniform(floor, full)
-    # The energy that is lost while standing still may leave the battery under its reserve.
-    floors = np.asarray(np.minimum(floor, stored) * plant.kept_charge ** np.arange(1, h + 1)[:, None], np.float64)
     plugged, departs = np.zeros(by_device, np.bool_), np.zeros(by_device, np.bool_)
     arrival, goal, final_goal = np.full(by_device, np.nan), np.zeros(by_device), np.zeros((homes, devices))
     for b in range(homes):
@@ -82,7 +80,7 @@ def drawn(seed: int, plant: Plant | None = None, *, rows: int | None = None) -> 
         community_import_kw=np.full(h, limit(1.0, 15.0)),
         community_export_kw=np.full(h, limit(0.0, 5.0)),
         battery_kwh=stored,
-        battery_floor_kwh=floors,
+        battery_floor_kwh=floor * plant.kept_charge,  # what is lost while standing still may leave it under its reserve
         battery_full_kwh=full,
         device_kwh=rng.uniform(0.0, plant.device_capacity_kwh) * plugged[0],
         device_least_kw=np.zeros((homes, devices)),
@@ -167,7 +165,7 @@ def _battery(m: Model, plant: Plant, w: Window, b: int) -> list[Terms]:
         price = hours * (w.wear_price[b] + early(hours, w.buy.size, k))
         charge, discharge = m.new(high=most, cost=price), m.new(high=most, cost=price)
         worth = w.final_price if k == w.buy.size - 1 else 0.0
-        stored = m.new(low=w.battery_floor_kwh[k, b], high=w.battery_full_kwh[b], cost=-worth)
+        stored = m.new(low=w.battery_floor_kwh[b], high=w.battery_full_kwh[b], cost=-worth)
         before: Terms = {last: plant.kept_charge} if k else {}
         start = 0.0 if k else plant.kept_charge * w.battery_kwh[b]
         m.equal.append(({stored: 1.0, charge: -hours * root, discharge: hours / root} | _less(before), start))
@@ -236,7 +234,7 @@ def broken(plant: Plant, w: Window, x: Unknowns[Floats]) -> dict[str, float]:
         admitted = plant.battery_kw * np.interp(stored / plant.battery_capacity_kwh, full, admits)
         told(f"charge curve {k}", x.charge[k] - admitted)
         stored = stored + hours * (root * x.charge[k] - x.discharge[k] / root)
-        told(f"battery {k}", stored - w.battery_full_kwh, w.battery_floor_kwh[k] - stored, np.abs(stored - x.stored[k]))
+        told(f"battery {k}", stored - w.battery_full_kwh, w.battery_floor_kwh - stored, np.abs(stored - x.stored[k]))
     told("inverter", x.charge - plant.battery_kw, x.discharge - plant.battery_kw)
     told("charger", x.taken - w.device_high_kw, x.given - w.device_export_kw)
     told("charger that starts", np.minimum(x.taken, w.device_least_kw - x.taken))
