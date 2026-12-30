@@ -13,26 +13,6 @@ defaults:
     shell: bash
 
 jobs:
-  readme:
-    name: Measure readme
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      PYTHONPATH: .
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.14.0"
-      - run: make setup
-      - run: grep -m1 "model name" /proc/cpuinfo; grep "cpu MHz" /proc/cpuinfo
-      - run: |
-          uv run --no-sync energypilot evaluate --config configs/evaluation/reference-controls.yaml
-      - run: |
-          uv run --no-sync energypilot components
-
   long:
     name: Measure long
     runs-on: ubuntu-24.04
@@ -47,32 +27,25 @@ jobs:
         with:
           version: "0.14.0"
       - run: make setup
-      - run: grep -m1 "model name" /proc/cpuinfo; grep "cpu MHz" /proc/cpuinfo
       - run: |
           uv run --no-sync python - <<'EOF'
+          from dataclasses import replace
           from time import process_time
           import numpy as np
-          from energypilot.controllers._program import Program
           from energypilot.controllers.follow import Follow
           from energypilot.outcomes.bill import bill
           from energypilot.registry import Choice
           from energypilot.simulation.episode import run_episodes
-          from tests.contracts.pieces import boxes, community, simulate
+          from tests.contracts.pieces import boxes, community, rule, simulate
 
-          passes = [0]
-          once = Program._cheapest
-          def counted(self, low, high):
-              passes[0] += 1
-              return once(self, low, high)
-          Program._cheapest = counted
-
-          for days, minutes in ((28, 60), (28, 15), (91, 60), (182, 60), (365, 60)):
-              bank = community(scenarios=1, homes=4, days=days, step_minutes=minutes)
-              passes[0], start = 0, process_time()
-              plan = Choice(name="window-lp").make("energypilot.oracles").solve(bank)
-              spent = process_time() - start
-              trace = run_episodes(simulate(bank), Follow(plan, "window-lp"), boxes())
-              above = 100 * (bill(trace, bank).sum() / plan.objective.sum() - 1)
-              rows = int((bank.last_row - bank.first_row)[0])
-              print(f"window-lp, {days} days of {minutes} min, {rows} rows: {spent:.1f} s of processor, {passes[0]} passes, followed {above:+.2f} % above its plan, missing {trace.flows.missing_kwh.sum():.4f} kWh", flush=True)
+          for days, minutes in ((7, 60), (14, 60), (28, 60), (28, 15), (61, 60), (91, 60), (182, 60), (365, 60)):
+              made = community(scenarios=2 if days < 100 else 1, homes=4, days=days, step_minutes=minutes)
+              for name, loss in (("as it is", made.batteries.capacity_loss), ("without wearing out", 0.0)):
+                  bank = replace(made, batteries=replace(made.batteries, capacity_loss=loss))
+                  plan = Choice(name="window-lp").make("energypilot.oracles").solve(bank)
+                  whole = bill(run_episodes(simulate(bank), Follow(plan, "window-lp"), boxes()), bank).sum(1)
+                  start = process_time()
+                  rows = bill(run_episodes(simulate(bank, forecaster="perfect"), rule("mpc"), boxes()), bank).sum(1)
+                  spent = process_time() - start
+                  print(f"{days} days of {minutes} min, {name}: window-lp {np.round(whole, 2)}, above its plan % {np.round(100 * (whole / plan.objective - 1), 2)}; mpc {np.round(rows, 2)}, above window-lp % {np.round(100 * (rows / whole - 1), 2)}, {spent:.0f} s", flush=True)
           EOF
