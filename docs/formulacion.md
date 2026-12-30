@@ -47,6 +47,8 @@ p^{\text{bat}}_b=\min\{\max(-n^{0}_b,\ \texttt{battery\_low\_kw}),\ \texttt{batt
 
 Con el suelo en menos la potencia nominal y el techo en la nominal sale el autoconsumo de siempre (`self-consumption`). Con los dos iguales, una potencia fija. El suelo tiene una ventaja: el inversor corrige dentro de la fila lo que el pronóstico falló, y una potencia fija no.
 
+Una política no escribe la orden: da un número $u$ entre −1 y 1 por equipo. El de la batería es su suelo, $Pu$, con el techo en $P$ ([quinta decisión](decisiones/0005-la-bateria-recibe-un-suelo.md)). El de cada aparato es su potencia. Hay otras tres formas de leer esos números, y están en [el documento del entorno](entorno.md#qué-puede-decir-la-política), con lo que ve la política.
+
 `request` convierte la orden en lo que harían los equipos por su cuenta, si nadie vigilara los límites de la conexión:
 
 - Un aparato toma o devuelve lo que puede: un coche casi lleno, solo lo que le cabe. Un cargador no arranca por debajo de su mínimo (`least_kw`). El $p_{b,d}$ de la fórmula es ya esa potencia, así que la batería no alimenta una carga que no existe.
@@ -141,7 +143,9 @@ r_b={}&\underbrace{\Delta\,[F(\ell_b-g_b)-F(n_b)]}_{\texttt{energy}}\;\underbrac
 \max_\pi\ \mathbb E\Big[\sum_t\gamma^t r_t\Big]\quad\text{con}\quad a_t\in\mathcal A(x_t,\xi_t)\ \ \forall t\quad\text{y}\quad \mathbb E\Big[\sum_{t\in\text{ventana}}c_{i,t}\Big]\le d_i
 ```
 
-Hay dos familias:
+Para aprender, cada escenario se parte en ventanas de siete días ([cómo empiezan y acaban](entorno.md#las-ventanas)). El final de una ventana no es el final del problema: se sigue sumando el valor del último estado. Para evaluar no hay ventanas ni descuento: se juega el escenario entero, y todos los controles empiezan con la misma energía (`start_kwh`).
+
+Hay dos familias de restricciones:
 
 - **Equipos y conexión**, $\mathcal A$: se cumplen en cada fila, y de eso se encarga la capa de seguridad.
 - **Servicio**, $c_i$: dos presupuestos, por casa y semana, que calcula `ServiceBudgets`.
@@ -164,7 +168,6 @@ El modelo supone que la gente no cambia sus costumbres por el control y que la c
 
 Todavía no están programadas estas partes, que son decisiones tomadas:
 
-- **El código de la acción de un agente.** Propondrá un número $u$ entre −1 y 1 por equipo. El de la batería será su suelo, $Pu$, con el techo en $P$. El de cada aparato, su potencia.
 - **El filtro** que hace cumplir los límites de la casa y de la comunidad. Hoy, `boxes` solo hace cumplir los de cada equipo y dice en `residual_kw` cuánto se pasan los demás.
-- **Las ventanas de entrenamiento**, de siete días, con descuento $\gamma=e^{-\Delta/\tau}$ y $\tau=100$ h. El final de una ventana no será el final del problema: se seguirá sumando el valor del último estado. Para evaluar no hay ventanas ni descuento: se juega el escenario entero, y todos los controles empiezan con la misma energía (`start_kwh`).
+- **El descuento** con el que se aprende, $\gamma=e^{-\Delta/\tau}$ con $\tau=100$ h.
 - **Las averías** de medidas y órdenes (`Faults`). Hoy, un banco que las trae da un error.

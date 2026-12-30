@@ -8,6 +8,7 @@ import numpy as np
 from energypilot.contracts.control import Controller, ForecasterFactory
 from energypilot.contracts.safety import SafetyLayer
 from energypilot.contracts.scenario import ScenarioBank
+from energypilot.contracts.simulation import Start
 from energypilot.registry import Choice
 from energypilot.simulation.batch import BatchSimulator
 
@@ -44,6 +45,13 @@ def boxes() -> SafetyLayer:
 
 
 def simulate(bank: ScenarioBank, *, copies: int | None = None, forecaster: str = "persistence") -> BatchSimulator:
-    """One copy per scenario, unless told otherwise."""
+    """One copy per scenario, unless told otherwise. They hold nothing until someone places them."""
     factory: ForecasterFactory = Choice(name=forecaster).make("energypilot.forecasting")
     return BatchSimulator(bank, factory(bank), copies or len(bank.ids))
+
+
+def started(bank: ScenarioBank) -> BatchSimulator:
+    """One copy at the first row of every scenario."""
+    simulator, copies = simulate(bank), np.arange(len(bank.ids))
+    simulator.place(copies, Start(scenario=copies))
+    return simulator

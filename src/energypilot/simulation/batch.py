@@ -1,12 +1,13 @@
 """Many communities at once on the compiled kernel."""
 
+from dataclasses import fields
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 from energypilot.contracts.arrays import Bools, Floats, Ints
-from energypilot.contracts.control import BatteryView, DeviceView, Forecaster, Order, View
+from energypilot.contracts.control import Forecaster, Order, View
 from energypilot.contracts.safety import PowerLimits
 from energypilot.contracts.scenario import DeviceSessions, ScenarioBank
 from energypilot.contracts.simulation import CommunityState, Flows, Start
@@ -16,9 +17,9 @@ from energypilot.simulation.kernel import (
     Equipment,
     battery_extremes,
     charge_since_arrival,
-    interpolate,
     move_communities,
 )
+from energypilot.simulation.view import view_of
 
 
 class BatchSimulator:
@@ -33,7 +34,6 @@ class BatchSimulator:
         self._bank = bank
         self._forecaster = forecaster
         self._equipment = _equipment(bank)
-        self._full_power_efficiency = interpolate(bank.batteries.efficiency_curve, 1.0)
         self._state = CommunityState(
             scenario=np.zeros(copies, np.int64),
             row=np.full(copies, bank.first_row[0]),
@@ -66,7 +66,8 @@ class BatchSimulator:
         state.row[copies] = t
         state.battery_kwh[copies] = bank.batteries.start_kwh[g] if start.battery_kwh is None else start.battery_kwh
         state.battery_full_kwh[copies] = bank.batteries.capacity_kwh[g]
-        state.net_kw[copies] = bank.series.load_kw[g, t - 1] - bank.series.pv_kw[g, t - 1]
+        demand = bank.series.load_kw[g, t - 1] - bank.series.pv_kw[g, t - 1]
+        state.net_kw[copies] = np.where(bank.series.grid_up[g, t - 1], demand, 0.0)
         state.peak_kw[copies] = 0.0 if start.peak_kw is None else start.peak_kw
         held = np.zeros((copies.size, *state.device_kwh.shape[1:]))
         sessions = bank.devices
@@ -74,53 +75,7 @@ class BatchSimulator:
         state.device_kwh[copies] = held
 
     def view(self) -> View:
-        state, bank, series = self._state, self._bank, self._bank.series
-        batteries, devices = bank.batteries, bank.devices
-        g, t = state.scenario.copy(), state.row.copy()
-        return View(
-            step_hours=bank.step_hours,
-            scenario=g,
-            row=t,
-            hour_of_day=series.hour_of_day[g, t],
-            day_of_week=series.day_of_week[g, t],
-            day_of_year=series.day_of_year[g, t],
-            buy=series.buy[g, t],
-            sell=series.sell[g, t],
-            last_load_kw=series.load_kw[g, t - 1],
-            last_pv_kw=series.pv_kw[g, t - 1],
-            last_net_kw=state.net_kw.copy(),
-            last_co2_kg=series.co2_kg[g, t - 1],
-            last_outdoor_c=series.outdoor_c[g, t - 1],
-            peak_kw=state.peak_kw.copy(),
-            peak_price=bank.peak_price[g],
-            peak_floor_kw=bank.peak_floor_kw[g],
-            peak_share=bank.peak_share[g],
-            period_rows_left=series.period_rows_left[g, t],
-            batteries=BatteryView(
-                stored_kwh=state.battery_kwh.copy(),
-                floor_kwh=(1.0 - batteries.usable_fraction) * batteries.capacity_kwh[g],
-                full_kwh=state.battery_full_kwh.copy(),
-                power_kw=batteries.power_kw[g],
-                efficiency=self._full_power_efficiency * batteries.efficiency_scale[g],
-                wear_price=batteries.wear_price[g],
-            ),
-            devices=DeviceView(
-                plugged=devices.plugged[g, t],
-                stored_kwh=state.device_kwh.copy(),
-                target_kwh=devices.target_kwh[g, t],
-                capacity_kwh=devices.capacity_kwh[g],
-                rows_left=devices.declared_rows[g, t],
-                import_kw=devices.import_kw[g],
-                export_kw=devices.export_kw[g],
-                least_kw=devices.least_kw[g],
-                efficiency=devices.efficiency[g],
-            ),
-            home_import_kw=series.home_import_kw[g, t],
-            home_export_kw=series.home_export_kw[g, t],
-            community_import_kw=series.community_import_kw[g, t],
-            community_export_kw=series.community_export_kw[g, t],
-            forecaster=self._forecaster,
-        )
+        return view_of(self._bank, self._forecaster, self._state)
 
     def request(self, order: Order) -> Floats:
         """Power of every unit after following the meter. Does not change the state.
@@ -167,13 +122,10 @@ class BatchSimulator:
             raise ValueError("a power to execute is not a number: the safety layer has to return one for every unit")
         state, bank, series, devices = self._state, self._bank, self._bank.series, self._bank.devices
         g, t, hours = state.scenario.copy(), state.row.copy(), bank.step_hours
+        before = state.battery_kwh.copy(), state.battery_full_kwh.copy(), state.device_kwh.copy()
         live = np.asarray(t < bank.last_row[g], np.bool_)
-        moving = np.flatnonzero(live)
-        flowed = np.zeros(power_kw.shape)
-        move_communities(self._equipment, hours, moving, g, t, _compact(power_kw), self._energies(), flowed)
-        meter = self._demand() + flowed.sum(-1)
+        flowed, meter = self._move(np.flatnonzero(live), power_kw)
         up = series.grid_up[g, t]
-        net = np.where(up, meter, 0.0)
         departed = devices.departs[g, t] & live[:, None, None]
         target, reachable = devices.target_kwh[g, t], devices.reachable_kwh[g, t]
         flows = Flows(
@@ -184,7 +136,7 @@ class BatchSimulator:
             load_kw=series.load_kw[g, t],
             pv_kw=series.pv_kw[g, t],
             unit_kw=flowed,
-            net_kw=net,
+            net_kw=np.where(up, meter, 0.0),
             unserved_kwh=np.where(up, 0.0, np.maximum(meter, 0.0) * hours),
             battery_kwh=state.battery_kwh.copy(),
             battery_full_kwh=state.battery_full_kwh.copy(),
@@ -199,9 +151,32 @@ class BatchSimulator:
             co2_kg=series.co2_kg[g, t],
             home_import_kw=series.home_import_kw[g, t],
             community_import_kw=series.community_import_kw[g, t],
+            battery_before_kwh=before[0],
+            battery_full_before_kwh=before[1],
+            device_before_kwh=before[2],
         )
-        self._go_on(moving, net)
+        after = state_after(bank, flows)
+        for field in fields(after):
+            getattr(state, field.name)[:] = getattr(after, field.name)
         return flows
+
+    def _move(self, copies: Ints, power_kw: Floats) -> tuple[Floats, Floats]:
+        """Take the given copies through their row, and change what their batteries and devices hold.
+
+        Returns the power [N, B, U] that really flowed, and what the meters [N, B] of every copy read.
+        """
+        state, flowed = self._state, np.zeros(power_kw.shape)
+        move_communities(
+            self._equipment,
+            self._bank.step_hours,
+            copies,
+            state.scenario,
+            state.row,
+            _compact(power_kw),
+            self._energies(),
+            flowed,
+        )
+        return flowed, self._demand() + flowed.sum(-1)
 
     def _energies(self) -> Energies:
         """The same arrays of the state, so that the kernel moves them in place."""
@@ -226,18 +201,24 @@ class BatchSimulator:
         series, g, t = self._bank.series, self._state.scenario, self._state.row
         return series.load_kw[g, t] - series.pv_kw[g, t]
 
-    def _go_on(self, copies: Ints, net: Floats) -> None:
-        """Leave the given copies at the start of their next row, with the devices that will be there."""
-        state, devices = self._state, self._bank.devices
-        last_of_period = self._bank.series.period_rows_left[state.scenario, state.row] <= 1
-        peak = np.where(last_of_period[:, None], 0.0, np.maximum(state.peak_kw, net))
-        state.net_kw[copies] = net[copies]
-        state.peak_kw[copies] = peak[copies]
-        state.row[copies] += 1
-        g, t = state.scenario[copies], state.row[copies]
-        brought = devices.arrival_kwh[g, t]
-        held = np.where(np.isnan(brought), state.device_kwh[copies], brought)
-        state.device_kwh[copies] = np.where(devices.plugged[g, t], held, 0.0)
+
+def state_after(bank: ScenarioBank, flows: Flows) -> CommunityState:
+    """Where a row leaves every copy: at the start of the next one, with the devices that will be there."""
+    devices, live, g = bank.devices, flows.live, flows.scenario
+    row = flows.row + live
+    last_of_period = bank.series.period_rows_left[g, flows.row] <= 1
+    peak = np.where(last_of_period[:, None], 0.0, np.maximum(flows.peak_before_kw, flows.net_kw))
+    brought = devices.arrival_kwh[g, row]
+    held = np.where(np.isnan(brought), flows.device_kwh, brought)
+    return CommunityState(
+        scenario=g,
+        row=row,
+        battery_kwh=flows.battery_kwh,
+        battery_full_kwh=flows.battery_full_kwh,
+        device_kwh=np.where(devices.plugged[g, row], held, 0.0),
+        net_kw=np.where(live[:, None], flows.net_kw, flows.net_before_kw),
+        peak_kw=np.where(live[:, None], peak, flows.peak_before_kw),
+    )
 
 
 def _openings(devices: DeviceSessions) -> Bools:

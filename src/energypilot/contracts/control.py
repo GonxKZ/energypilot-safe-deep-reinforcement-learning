@@ -1,5 +1,6 @@
 """What a control may know and what it may ask for."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -92,6 +93,7 @@ class View:
     community_import_kw: Floats  # [N]
     community_export_kw: Floats  # [N]
     forecaster: Forecaster
+    history: Callable[[int], tuple[Floats, Floats]] | None = None  # load and sun [N, B, k] of the last k rows, oldest first
 
     def outlook(self, horizon: int) -> Outlook:
         return self.forecaster.outlook(self.scenario, self.row, horizon)
