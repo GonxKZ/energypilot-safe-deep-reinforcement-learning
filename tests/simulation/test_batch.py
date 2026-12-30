@@ -13,7 +13,10 @@ from energypilot.contracts.scenario import Faults, ScenarioBank
 from energypilot.contracts.simulation import Simulator, Start
 from energypilot.simulation.batch import BatchSimulator
 from tests.contracts.banks import APPLIANCE, CAR, still_bank, with_batteries, with_devices, with_series, with_session
+from tests.contracts.compare import arrays_of
 from tests.contracts.doubles import NoForecast
+
+BEFORE = ("battery_before_kwh", "battery_full_before_kwh", "device_before_kwh")
 
 
 def simulator_of(bank: ScenarioBank) -> Simulator:
@@ -134,12 +137,30 @@ def test_a_control_sees_what_each_device_is_and_what_was_declared() -> None:
 
 
 def test_a_view_does_not_change_when_the_simulator_goes_on() -> None:
-    simulator = simulator_of(still_bank())
+    """A control may keep what it saw, to learn from it later."""
+    bank = with_session(with_series(still_bank(), load_kw=2.0), first=24, rows=5, arrival=10.0, target=30.0)
+    simulator = simulator_of(with_batteries(bank, capacity_loss=0.01))
+    seen = arrays_of(simulator.view())
+    before = {name: array.copy() for name, array in seen.items()}
+
+    simulator.advance(order(), powers(battery=2.0, car=4.0))
+
+    assert [name for name in seen if not np.array_equal(seen[name], before[name])] == []
+
+
+def test_a_control_can_ask_for_what_the_meters_told_before() -> None:
+    simulator = simulator_of(numbered())
+    simulator.advance(order(), powers())
     view = simulator.view()
+    simulator.advance(order(), powers())  # the view goes on speaking of its row
 
-    simulator.advance(order(), powers(battery=3.0))
+    assert view.history is not None
+    load, sun = view.history(3)
 
-    assert (view.row.item(), view.batteries.stored_kwh.item(), view.last_net_kw.item()) == (24, 5.0, 0.0)
+    assert load.tolist() == [[[22.0, 23.0, 24.0]]]
+    assert sun.tolist() == [[[122.0, 123.0, 124.0]]]
+    with pytest.raises(ValueError, match="does not keep 26 rows"):
+        view.history(26)
 
 
 @pytest.mark.parametrize(
@@ -310,11 +331,30 @@ def test_the_deadline_uses_the_departure_that_was_declared() -> None:
     assert simulator_of(bank).limits().deadline_low_kw[0, 0, CAR] == pytest.approx(5.5)
 
 
+def test_a_rounding_error_does_not_leave_a_car_almost_full() -> None:
+    """It has room for exactly the least power of its charger."""
+    simulator = simulator_of(with_session(still_bank(), first=24, rows=5, arrival=40 - 0.8 * 1.4, target=40.0))
+
+    assert simulator.limits().unit_high_kw[0, 0, 1 + CAR] == pytest.approx(1.4)
+
+
 def test_an_absent_device_has_no_room() -> None:
     limits = simulator_of(still_bank()).limits()
 
     assert limits.unit_low_kw[0, 0, 1:].tolist() == limits.unit_high_kw[0, 0, 1:].tolist() == [0.0, 0.0]
     assert limits.deadline_low_kw.tolist() == [[[0.0, 0.0]]]
+
+
+def test_a_row_says_what_every_unit_held_when_it_began() -> None:
+    bank = with_session(with_batteries(still_bank(), capacity_loss=0.01), first=25, rows=2, arrival=12.0, target=20.0)
+    simulator = simulator_of(with_session(bank, first=27, rows=3, arrival=9.0, target=20.0))
+
+    rows = [simulator.advance(order(), powers(battery=-1.0, car=5.0)) for _ in range(4)]
+    battery, full, car = ([getattr(row, name) for row in rows] for name in BEFORE)
+
+    assert np.ravel(battery).tolist() == pytest.approx([5.0, *(row.battery_kwh.item() for row in rows[:-1])])
+    assert np.ravel(full).tolist() == [10.0, *(row.battery_full_kwh.item() for row in rows[:-1])]
+    assert np.stack(car)[:, 0, 0, CAR].tolist() == pytest.approx([0.0, 12.0, 16.0, 9.0])  # with what each car brings
 
 
 def test_a_car_brings_its_energy_and_takes_it_away() -> None:
@@ -362,6 +402,19 @@ def test_during_a_cut_nothing_is_bought_or_sold() -> None:
 
     assert (short.net_kw.item(), short.unserved_kwh.item()) == (0.0, 0.5)
     assert (spare.net_kw.item(), spare.unserved_kwh.item()) == (0.0, 0.0)
+
+
+def test_a_copy_placed_after_a_cut_sees_the_same_as_one_that_was_there() -> None:
+    up = np.ones((72, 1), np.bool_)
+    up[25] = False
+    simulator = simulator_of(with_series(still_bank(), load_kw=3.0, grid_up=up))
+    simulator.place(np.array([0]), Start(scenario=np.array([0]), row=np.array([25])))
+    simulator.advance(order(), powers())
+    was_there = simulator.view().last_net_kw.item()
+
+    simulator.place(np.array([0]), Start(scenario=np.array([0]), row=np.array([26])))
+
+    assert simulator.view().last_net_kw.item() == was_there == 0.0
 
 
 def test_the_peak_starts_again_with_the_billing_period() -> None:

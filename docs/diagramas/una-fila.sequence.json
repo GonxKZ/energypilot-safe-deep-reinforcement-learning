@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "EnergyPilot: una fila del entorno de aprendizaje",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "legend": {
+      "mode": "hidden"
+    },
+    "viewBox": [
+      1080,
+      870
+    ]
+  },
+  "participants": [
+    {
+      "id": "learner",
+      "type": "external",
+      "label": "Agente",
+      "sublabel": "propone números"
+    },
+    {
+      "id": "env",
+      "type": "frontend",
+      "label": "WindowEnv",
+      "sublabel": "windows.py"
+    },
+    {
+      "id": "codec",
+      "type": "frontend",
+      "label": "ActionCodec",
+      "sublabel": "actions.py"
+    },
+    {
+      "id": "row",
+      "type": "backend",
+      "label": "play_row",
+      "sublabel": "episode.py"
+    },
+    {
+      "id": "simulator",
+      "type": "backend",
+      "label": "Simulator",
+      "sublabel": "batch.py"
+    },
+    {
+      "id": "safety",
+      "type": "security",
+      "label": "SafetyLayer",
+      "sublabel": "el filtro"
+    },
+    {
+      "id": "outcomes",
+      "type": "database",
+      "label": "outcomes",
+      "sublabel": "dinero y gasto"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 262,
+      "label": "Decidir"
+    },
+    {
+      "from": 270,
+      "to": 548,
+      "label": "La fila"
+    },
+    {
+      "from": 556,
+      "to": 640,
+      "label": "Contar"
+    },
+    {
+      "from": 648,
+      "to": 800,
+      "label": "Seguir"
+    }
+  ],
+  "messages": [
+    {
+      "id": "step",
+      "from": "learner",
+      "to": "env",
+      "y": 180,
+      "label": "step(números)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "decode",
+      "from": "env",
+      "to": "codec",
+      "y": 210,
+      "label": "decode",
+      "variant": "default"
+    },
+    {
+      "id": "order",
+      "from": "codec",
+      "to": "env",
+      "y": 240,
+      "label": "Order",
+      "variant": "return"
+    },
+    {
+      "id": "play",
+      "from": "env",
+      "to": "row",
+      "y": 292,
+      "label": "vista y orden",
+      "variant": "emphasis"
+    },
+    {
+      "id": "request",
+      "from": "row",
+      "to": "simulator",
+      "y": 322,
+      "label": "request, limits",
+      "variant": "default"
+    },
+    {
+      "id": "asked",
+      "from": "simulator",
+      "to": "row",
+      "y": 352,
+      "label": "lo pedido y lo que cabe",
+      "variant": "return"
+    },
+    {
+      "id": "rule",
+      "from": "row",
+      "to": "safety",
+      "y": 382,
+      "label": "rule",
+      "variant": "security"
+    },
+    {
+      "id": "ruling",
+      "from": "safety",
+      "to": "row",
+      "y": 412,
+      "label": "Ruling: lo que se ejecuta",
+      "variant": "return"
+    },
+    {
+      "id": "advance",
+      "from": "row",
+      "to": "simulator",
+      "y": 442,
+      "label": "advance",
+      "variant": "emphasis"
+    },
+    {
+      "id": "flows",
+      "from": "simulator",
+      "to": "row",
+      "y": 472,
+      "label": "Flows: lo que pasó",
+      "variant": "return"
+    },
+    {
+      "id": "observe",
+      "from": "row",
+      "to": "safety",
+      "y": 502,
+      "label": "observe",
+      "variant": "default"
+    },
+    {
+      "id": "record",
+      "from": "row",
+      "to": "env",
+      "y": 532,
+      "label": "StepRecord",
+      "variant": "return"
+    },
+    {
+      "id": "count",
+      "from": "env",
+      "to": "outcomes",
+      "y": 586,
+      "label": "terms, costs",
+      "variant": "default"
+    },
+    {
+      "id": "money",
+      "from": "outcomes",
+      "to": "env",
+      "y": 620,
+      "label": "dinero y kWh por casa",
+      "variant": "return"
+    },
+    {
+      "id": "place",
+      "from": "env",
+      "to": "simulator",
+      "y": 676,
+      "label": "place, si acaba la ventana",
+      "variant": "dashed"
+    },
+    {
+      "id": "view",
+      "from": "env",
+      "to": "simulator",
+      "y": 710,
+      "label": "view",
+      "variant": "default"
+    },
+    {
+      "id": "next",
+      "from": "simulator",
+      "to": "env",
+      "y": 744,
+      "label": "lo que se sabe de la fila siguiente",
+      "variant": "return"
+    },
+    {
+      "id": "transition",
+      "from": "env",
+      "to": "learner",
+      "y": 780,
+      "label": "Transition",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "env",
+      "from": 174,
+      "to": 788,
+      "type": "frontend"
+    },
+    {
+      "participant": "codec",
+      "from": 204,
+      "to": 246,
+      "type": "frontend"
+    },
+    {
+      "participant": "row",
+      "from": 286,
+      "to": 538,
+      "type": "backend"
+    },
+    {
+      "participant": "simulator",
+      "from": 316,
+      "to": 358,
+      "type": "backend"
+    },
+    {
+      "participant": "safety",
+      "from": 376,
+      "to": 418,
+      "type": "security"
+    },
+    {
+      "participant": "simulator",
+      "from": 436,
+      "to": 478,
+      "type": "backend"
+    },
+    {
+      "participant": "safety",
+      "from": 496,
+      "to": 510,
+      "type": "security"
+    },
+    {
+      "participant": "outcomes",
+      "from": 580,
+      "to": 626,
+      "type": "database"
+    },
+    {
+      "participant": "simulator",
+      "from": 670,
+      "to": 750,
+      "type": "backend"
+    }
+  ]
+}

@@ -8,7 +8,9 @@ from numpy.typing import NDArray
 
 
 def arrays_of(record: Any, name: str = "") -> dict[str, NDArray[Any]]:
-    """The arrays of a dataclass, and of the dataclasses inside it, by the path of their field."""
+    """The arrays and tensors of a dataclass, and of the dataclasses inside it, by the path of their field."""
+    if hasattr(record, "detach"):  # a tensor, told apart without importing PyTorch
+        record = record.detach().cpu().numpy()
     if isinstance(record, np.ndarray):
         return {name: record}
     if is_dataclass(record):
@@ -22,6 +24,7 @@ def arrays_of(record: Any, name: str = "") -> dict[str, NDArray[Any]]:
 
 def assert_same(one: Any, other: Any, message: str, *, where: Any = slice(None), atol: float = 1e-6) -> None:
     """Both records say the same in the entries ``where``. By default, up to a milliwatt or a milliwatt hour."""
-    others = arrays_of(other)
-    for path, array in arrays_of(one).items():
+    ones, others = arrays_of(one), arrays_of(other)
+    assert ones, "there is nothing to compare"
+    for path, array in ones.items():
         np.testing.assert_allclose(array[where], others[path][where], rtol=0, atol=atol, err_msg=f"{message}: {path}")
