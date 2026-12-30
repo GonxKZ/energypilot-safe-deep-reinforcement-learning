@@ -21,6 +21,14 @@ class Paint(Settings):
 COMPONENT = Component("{name}", Paint, lambda settings: ("{name}", settings.coats))
 """
 
+FAMILY = """
+COMPONENTS = (
+    Component("light-orange", Settings, lambda _: "light"),
+    Component("dark-orange", Settings, lambda _: "dark"),
+)
+del COMPONENT
+"""
+
 
 @pytest.fixture
 def shop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
@@ -65,6 +73,22 @@ def test_a_file_that_is_not_called_like_its_component_is_an_error(shop: Path) ->
     (shop / "blue.py").write_text(COMPONENT.format(name="dark-blue"))
 
     with pytest.raises(ComponentError, match=r"'dark-blue'.*blue\.py.*dark_blue\.py"):
+        discover("shop")
+
+
+def test_a_module_can_offer_a_whole_family(shop: Path) -> None:
+    (shop / "warm.py").write_text(COMPONENT.format(name="red") + FAMILY)
+    (shop / "red.py").write_text(COMPONENT.format(name="red"))
+
+    assert list(discover("shop")) == ["red", "light-orange", "dark-orange"]
+    assert Choice(name="dark-orange").make("shop") == "dark"
+
+
+def test_a_name_that_a_family_repeats_is_an_error_that_names_both_files(shop: Path) -> None:
+    (shop / "autumn.py").write_text(COMPONENT.format(name="red") + FAMILY)
+    (shop / "dark_orange.py").write_text(COMPONENT.format(name="dark-orange"))
+
+    with pytest.raises(ComponentError, match=r"'dark-orange'.*autumn\.py and dark_orange\.py"):
         discover("shop")
 
 

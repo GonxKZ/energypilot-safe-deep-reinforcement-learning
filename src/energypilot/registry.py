@@ -1,7 +1,8 @@
 """Components found by reading a package, so that adding one never edits a shared file.
 
 A module that offers something declares ``COMPONENT = Component("name", SettingsClass, factory)``. Nothing else is
-needed: the command line, the experiment files and the tests see it as soon as the file exists.
+needed: the command line, the experiment files and the tests see it as soon as the file exists. A module that offers a
+family of small things, like the indicators of ``metrics``, declares ``COMPONENTS``, a tuple of them.
 """
 
 import importlib
@@ -61,27 +62,29 @@ class Component[P: Settings, T]:
 
 
 def discover(package: str) -> dict[str, Component[Settings, Any]]:
-    """Import every public module of ``package`` and index its COMPONENT by name. A package nobody wrote offers none."""
+    """Import every public module of ``package`` and index what it offers by name. A package nobody wrote offers none."""
     if importlib.util.find_spec(package) is None:
         return {}
     found: dict[str, Component[Settings, Any]] = {}
     files: dict[str, str] = {}
+    alone: list[str] = []
     for module in pkgutil.iter_modules(importlib.import_module(package).__path__):
         if module.name.startswith("_"):
             continue
-        component = getattr(importlib.import_module(f"{package}.{module.name}"), "COMPONENT", None)
-        if component is None:
-            continue
-        typed = cast("Component[Settings, Any]", component)
-        if typed.name in found:
-            both = f"{files[typed.name]} and {module.name}.py"
-            raise ComponentError(f"two components of {package} are called {typed.name!r}: {both}")
-        found[typed.name] = typed
-        files[typed.name] = f"{module.name}.py"
-    for name, file in files.items():
+        loaded = importlib.import_module(f"{package}.{module.name}")
+        one = cast("Component[Settings, Any] | None", getattr(loaded, "COMPONENT", None))
+        family = cast("tuple[Component[Settings, Any], ...]", getattr(loaded, "COMPONENTS", ()))
+        for component in (*([one] if one else []), *family):
+            if component.name in found:
+                both = f"{files[component.name]} and {module.name}.py"
+                raise ComponentError(f"two components of {package} are called {component.name!r}: {both}")
+            found[component.name] = component
+            files[component.name] = f"{module.name}.py"
+        alone += [one.name] if one else []
+    for name in alone:
         expected = f"{name.replace('-', '_')}.py"
-        if file != expected:
-            raise ComponentError(f"the component {name!r} of {package} is in {file} and has to be in {expected}")
+        if files[name] != expected:
+            raise ComponentError(f"the component {name!r} of {package} is in {files[name]} and has to be in {expected}")
     return found
 
 
