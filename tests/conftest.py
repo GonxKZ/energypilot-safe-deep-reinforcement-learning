@@ -14,7 +14,7 @@ from energypilot.cli import main
 # The first example compiles the physics, which takes seconds. In CI, Hypothesis already works without this limit.
 settings.register_profile("default", settings.get_profile("default"), deadline=None)
 # There it also repeats the same examples every time. `make search` uses this other profile, which draws new ones.
-settings.register_profile("search", settings.get_profile("ci"), derandomize=False, max_examples=2000)
+settings.register_profile("search", settings.get_profile("ci"), derandomize=False, max_examples=20_000)
 
 type Offer = Callable[[str, str, str], None]
 type Run = Callable[..., tuple[int, str, str]]
