@@ -23,11 +23,12 @@ def share_outside(data: Trajectories, log_ratio: Tensor) -> float:
         return float("nan")
     kind = data.active[:, :-1].sum(-1).round()  # densities of one and of two numbers are not in the same units
     inside = torch.zeros((), dtype=torch.float64, device=log_ratio.device)
-    for numbers in kind.unique():
+    for numbers in range(data.active.shape[-1] + 1):
         same = kind == numbers
-        density = data.log_mu[same]
-        common = density >= torch.quantile(density, RARE, interpolation="lower")
-        inside += (log_ratio[same].double().exp() * common).sum()
+        if same.any():
+            density = data.log_mu[same]
+            common = density >= torch.quantile(density, RARE, interpolation="lower")
+            inside += (log_ratio[same].double().exp() * common).sum()
     return min(max(1 - float(inside) / kind.numel(), 0.0), 1.0)
 
 
@@ -46,7 +47,7 @@ def neighbour_distance(data: Trajectories, proposal: Tensor, *, rows: int = 2000
 
     def median(points: Tensor) -> float:
         found = list[Tensor]()
-        for part in some.split(256):
+        for part in torch.split(some, 256):
             distance = torch.cdist(points[part], recorded)
             distance[torch.arange(len(part)), part] = torch.inf
             found.append(distance.topk(NEIGHBOUR, largest=False).values[:, -1])

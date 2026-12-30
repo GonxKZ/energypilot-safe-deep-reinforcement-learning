@@ -21,7 +21,7 @@ class NetworkSettings(Settings):
 
     steps: int = Field(default=10_000, ge=20, multiple_of=20)
     width: int = Field(default=64, ge=1)
-    batch: int = Field(default=512, ge=1)  # rows of the record in a step
+    batch: int = Field(default=256, ge=1)  # rows of the record in a step
     rate: float = Field(default=1e-3, gt=0)  # at the start; it ends in a fiftieth
     follows: float = Field(default=0.03, gt=0, le=1)  # how much of the way to the network its copy goes in a step
     ridge: float = Field(default=1.0, gt=0)

@@ -18,6 +18,7 @@ from tests.estimation.problems import (
     Normal,
     along,
     every_window,
+    listed,
     noise,
     some_windows,
     true_value,
@@ -94,7 +95,7 @@ def test_the_true_value_leaves_no_noise_where_nothing_is_left_to_chance(*, norma
 
     said = corrected(weights, up, up + 0.9 * left, (0.9 * (left + 1)).expand(20, 3), data.week, normalized=normalized)
 
-    assert said.tolist() == pytest.approx([2.7] * 20)
+    assert listed(said) == pytest.approx([2.7] * 20)
 
 
 @pytest.mark.parametrize(("numbers", "shift"), [(1, 0.2), (2, 0.1), (5, 0.1)])
@@ -116,7 +117,7 @@ def test_what_the_policy_never_does_weighs_nothing() -> None:
     weights = log_weights(data, (1.0, 1.0))
 
     # Half of the 1,024 windows go up in the first row, half of those in the second one, and so on.
-    assert effective_sample(weights).tolist() == pytest.approx([512, 256, 128])
+    assert listed(effective_sample(weights)) == pytest.approx([512, 256, 128])
     assert normalized_reward(data, weights) == pytest.approx(3 * (0.5 + 0.75 + 0.75) - 2 * 3, abs=1e-9)
 
 
@@ -127,7 +128,7 @@ def test_when_no_window_is_left_there_is_no_sample_and_the_guess_is_all_there_is
 
     said = corrected(weights, data.cost[..., 1], q, v, data.week, normalized=True)
 
-    assert effective_sample(weights).tolist() == pytest.approx([256, 0, 0])
+    assert listed(effective_sample(weights)) == pytest.approx([256, 0, 0])
     assert weekly_interval(said, data.week)[0] == pytest.approx(0.5 + 0.75 + 0.75)  # rows in 1 of whoever always goes up
 
 
@@ -137,7 +138,7 @@ def test_the_weights_do_not_overflow() -> None:
     weights = log_weights(data, EAGER)
     huge = weights + 1000 * torch.arange(1, 4)
 
-    assert effective_sample(huge).tolist() == pytest.approx(effective_sample(weights).tolist())
+    assert listed(effective_sample(huge)) == pytest.approx(listed(effective_sample(weights)))
     assert normalized_reward(data, huge) == pytest.approx(VALUE)
 
 

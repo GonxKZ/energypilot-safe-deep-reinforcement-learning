@@ -38,7 +38,7 @@ def learn(data: Trajectories, proposals: Sequence[Tensor], settings: NetworkSett
     # Whoever plays as many rows as the record obtains about the same. The network learns the difference.
     def value(network: Callable[[Tensor], Tensor], pairs: Tensor) -> Tensor:
         """With one row left, with two and so on, [S, B, T, 1 + M]."""
-        return left * usual + 3 * noise * network((pairs - middle) / spread).unflatten(-1, (rows, -1))
+        return left * usual + 3 * noise * network((pairs - middle) / spread).view(*pairs.shape[:-1], rows, -1)
 
     sizes = (len(middle), settings.width, settings.width, rows * len(usual))
     network = ensemble_mlp(sizes, [Generator().manual_seed(seed) for _ in proposals for seed in seeds]).to(where)

@@ -1,11 +1,11 @@
 """What is gathered from a record: the fits, the density and the distance, for one policy or for many."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import fields, replace
 
 import pytest
 import torch
-from torch import Generator
+from torch import Generator, Tensor
 
 from energypilot.contracts.learning import Trajectories
 from energypilot.estimation._evidence import gather
@@ -31,6 +31,18 @@ DRAWN = RegressionSettings(functions=30)
 LEARNED = NetworkSettings(steps=200, width=16, batch=64)
 EITHER = pytest.mark.parametrize("fit", [pytest.param(DRAWN, id="drawn"), pytest.param(LEARNED, id="learned")])
 LAZY = Choices((0.2, 0.2))
+COUNTED: Sequence[tuple[int | None, Callable[[float, float], float]]] = (
+    (None, lambda state, up: 3 * state - 2 * up),
+    (0, lambda _, up: up),
+    (1, lambda state, _: state),
+)
+WRONG: Mapping[str, Callable[[Trajectories], Tensor]] = {
+    "obs": lambda data: data.obs[:, :3],  # without the state after the last row
+    "log_mu": lambda data: data.log_mu[:, :1],  # a density for only one row
+    "week": lambda data: data.week[:-1],  # a window without its week
+    "cost": lambda data: data.cost[..., 0],  # budgets without their axis
+    "reward": lambda data: data.reward / 0,  # numbers that are not
+}
 
 
 def with_fit(fit: NetworkSettings | RegressionSettings, seed: int = 0) -> WeightedSettings:
@@ -49,7 +61,7 @@ def assert_the_true_values(data: Trajectories, settings: EvidenceSettings) -> No
     lazy, eager = gather(data, [(LAZY, 0), (Choices(EAGER), 0)], settings)
     here = Trajectories(**{field.name: getattr(data, field.name).cpu() for field in fields(data)})
 
-    for budget, of in ((None, lambda state, up: 3 * state - 2 * up), (0, lambda _, up: up), (1, lambda state, _: state)):
+    for budget, of in COUNTED:
         q, v, wild = eager.fitted(budget)
         assert (len(q), wild) == (5, 0)
         true_q, true_v = along(here, *true_value(of))
@@ -131,20 +143,9 @@ def test_a_policy_far_from_the_record_is_not_answered() -> None:
     assert far.signals["distance"] > 5
 
 
-@pytest.mark.parametrize(
-    ("field", "wrong", "told"),
-    [
-        pytest.param("obs", lambda data: data.obs[:, :3], "obs", id="without the state after the last row"),
-        pytest.param("log_mu", lambda data: data.log_mu[:, :1], "log_mu", id="a density for only one row"),
-        pytest.param("week", lambda data: data.week[:-1], "week", id="a window without its week"),
-        pytest.param("cost", lambda data: data.cost[..., 0], "cost", id="budgets without their axis"),
-        pytest.param("reward", lambda data: data.reward / 0, "reward", id="numbers that are not"),
-    ],
-)
-def test_a_record_that_does_not_fit_together_is_an_error(
-    field: str, wrong: Callable[[Trajectories], torch.Tensor], told: str
-) -> None:
+@pytest.mark.parametrize("field", WRONG)
+def test_a_record_that_does_not_fit_together_is_an_error(field: str) -> None:
     data = every_window()
 
-    with pytest.raises(ValueError, match=told):
-        gather(replace(data, **{field: wrong(data)}), [(Choices(EAGER), 0)], with_fit(DRAWN))
+    with pytest.raises(ValueError, match=field):
+        gather(replace(data, **{field: WRONG[field](data)}), [(Choices(EAGER), 0)], with_fit(DRAWN))

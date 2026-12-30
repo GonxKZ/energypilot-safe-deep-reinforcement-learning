@@ -1,6 +1,8 @@
 """How the answers are marked, and an exam short enough to sit in a test."""
 
 import json
+import subprocess
+import sys
 from math import nan
 from pathlib import Path
 
@@ -136,6 +138,16 @@ def test_the_exam_says_where_its_numbers_come_from(sat: Path) -> None:
 
     assert manifest["settings"]["repetitions"] == 2
     assert {"command", "commit", "clean", "versions", "duration_s", "frequency_ghz"} <= set(manifest)
+
+
+@pytest.mark.parametrize("option", [("--days", "0"), ("--tries", "2"), ("--device", "tpu")])
+def test_a_wrong_option_is_told_without_starting(option: tuple[str, str]) -> None:
+    command = [sys.executable, "-m", "energypilot.estimation", "nowhere", *option]
+
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
+
+    assert done.returncode == 2
+    assert "Invalid value" in done.stderr
 
 
 def test_the_same_exam_gives_the_same_answers(sat: Path, tmp_path: Path) -> None:

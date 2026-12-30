@@ -38,20 +38,20 @@ class Series:
     outlook: Tensor  # [n, T + 1, 2 x AHEAD] prices already published, and then the net demand that somebody forecasts
 
 
-def draw_series(random: np.random.Generator, windows: int, rows: int) -> Series:
+def draw_series(generator: np.random.Generator, windows: int, rows: int) -> Series:
     """Prices of three periods, two peaks of demand and a sun that changes every day, with noise that lasts some hours."""
     time = np.arange(rows + 1 + AHEAD)
     hour = time % 24
     price = 0.10 + 0.05 * (hour >= 8) + 0.14 * ((hour >= 18) & (hour < 22))
     demand = 0.6 + 0.5 * np.exp(-0.5 * ((hour - 8) / 1.5) ** 2) + 1.6 * np.exp(-0.5 * ((hour - 20) / 2.0) ** 2)
     panels = 3.5 * np.maximum(np.sin((hour - 6) / 12 * pi), 0)
-    sun = random.beta(2, 1.2, (windows, len(time) // 24 + 1))[:, time // 24]
+    sun = generator.beta(2, 1.2, (windows, len(time) // 24 + 1))[:, time // 24]
 
     def lasting(start: float, keeps: float, noise: float) -> Floats:
         level = np.empty((windows, len(time)))
-        level[:, 0] = random.normal(0, start, windows)
+        level[:, 0] = generator.normal(0, start, windows)
         for t in range(len(time) - 1):
-            level[:, t + 1] = keeps * level[:, t] + random.normal(0, noise, windows)
+            level[:, t + 1] = keeps * level[:, t] + generator.normal(0, noise, windows)
         return level
 
     def following(series: Floats) -> Floats:
@@ -61,20 +61,20 @@ def draw_series(random: np.random.Generator, windows: int, rows: int) -> Series:
     net_kw = demand + lasting(0.35, 0.7, 0.25) - sun * panels
     prices = np.maximum(price + lasting(0.03, 0.8, 0.018), 0.02)
     # A forecast fails more the further it looks: 0.4 kW a day later, most of it in the same direction the whole day.
-    wrong = random.normal(0, 0.35, (windows, rows + 1, 1)) + random.normal(0, 0.15, (windows, rows + 1, AHEAD))
+    wrong = generator.normal(0, 0.35, (windows, rows + 1, 1)) + generator.normal(0, 0.15, (windows, rows + 1, AHEAD))
     forecast = following(net_kw) + wrong * np.sqrt(np.arange(1, AHEAD + 1) / AHEAD)
     here = slice(rows + 1)
     return Series(
-        hour=torch.from_numpy(np.broadcast_to(hour, sun.shape)[:, here].copy()),
-        net_kw=torch.from_numpy(net_kw[:, here]),
-        price=torch.from_numpy(prices[:, here]),
-        sun=torch.from_numpy(sun[:, here]),
-        outlook=torch.from_numpy(np.concatenate([following(prices), forecast], 2, dtype=np.float32)),
+        hour=torch.as_tensor(np.broadcast_to(hour, sun.shape)[:, here].copy()),
+        net_kw=torch.as_tensor(net_kw[:, here]),
+        price=torch.as_tensor(prices[:, here]),
+        sun=torch.as_tensor(sun[:, here]),
+        outlook=torch.as_tensor(np.concatenate([following(prices), forecast], 2, dtype=np.float32)),
     )
 
 
-def draw_start(random: np.random.Generator, windows: int) -> Tensor:
-    return torch.from_numpy(random.random(windows))
+def draw_start(generator: np.random.Generator, windows: int) -> Tensor:
+    return torch.as_tensor(generator.random(windows))
 
 
 def move(
@@ -176,24 +176,21 @@ def play(
     """Seven windows of a day, or one of a week, are a week of the calendar."""
     windows, rows = series.price.shape[0], series.price.shape[1] - 1
     active = torch.ones(windows, rows + 1, 1)
-    obs, action, log_mu, reward, over = ([] for _ in range(5))
+    obs, done = [look(series, 0, charge)], list[tuple[Tensor, ...]]()
     for t in range(rows):
-        obs.append(look(series, t, charge))
-        proposed, density = policy.sample(obs[-1][None], active[None, :, t], generator)
+        proposed, density = policy.sample(obs[t][None], active[None, :, t], generator)
         meter, charge = move(charge, 4 * proposed[0, :, 0].double(), capacity_kwh=capacity_kwh, efficiency=efficiency)
         bought = series.net_kw[:, t] + meter
         cost = series.price[:, t] * bought.clamp(min=0) - SELL * (-bought).clamp(min=0) + WEAR * meter.abs()
-        action.append(proposed[0])
-        log_mu.append(density[0])
-        reward.append(-cost)
-        over.append((bought - CONTRACT_KW).clamp(min=0))
-    obs.append(look(series, rows, charge))
+        done.append((proposed[0], density[0], -cost, (bought - CONTRACT_KW).clamp(min=0)))
+        obs.append(look(series, t + 1, charge))
+    action, log_mu, reward, over = (torch.stack(column, 1) for column in zip(*done, strict=True))
     return Trajectories(
         obs=torch.stack(obs, 1),
-        action=torch.stack(action, 1),
+        action=action,
         active=active,
-        reward=torch.stack(reward, 1).float(),
-        cost=torch.stack(over, 1).float()[..., None],
-        log_mu=torch.stack(log_mu, 1),
+        reward=reward.float(),
+        cost=over.float()[..., None],
+        log_mu=log_mu,
         week=torch.arange(windows) * rows // (7 * 24),
     )

@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import fields
 from itertools import product
 from math import log, pi
+from typing import Any
 
 import torch
 from torch import Generator, Tensor
@@ -135,6 +136,12 @@ def along(data: Trajectories, q: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
     """The value of what was recorded in every row, [n, 3]."""
     state, up, left = (data.obs[:, :3, 0] > 0).long(), (data.action[..., 0] > 0).long(), torch.tensor([2, 1, 0])
     return q[left, state, up], v[left, state]
+
+
+def listed(tensor: Tensor) -> list[Any]:
+    """PyTorch does not say what is in the list that it gives."""
+    values: list[Any] = tensor.tolist()  # pyright: ignore[reportUnknownMemberType]
+    return values
 
 
 _policies: tuple[type[Policy], ...] = (Choices, Normal)

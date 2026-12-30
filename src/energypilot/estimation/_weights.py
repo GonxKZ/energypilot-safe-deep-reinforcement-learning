@@ -7,6 +7,7 @@ import torch
 from torch import Tensor
 
 from energypilot.contracts.learning import Policy, Trajectories
+from energypilot.estimation._weekly import weeks_of
 
 
 def networks_of(policy: Policy, obs: Tensor, member: int) -> int:
@@ -54,7 +55,7 @@ def corrected(log_weight: Tensor, what: Tensor, q: Tensor, v: Tensor, week: Tens
     terms = ((log_weight, what.double() - q.double()), (before, v.double()))
     if not normalized:
         return sum((weight.exp() * term for weight, term in terms), torch.zeros_like(log_weight)).sum(1)
-    _, where, count = torch.unique(week, return_inverse=True, return_counts=True)
+    where, count = weeks_of(week)
     share = 1 / (len(count) * count[where]).double()[:, None]  # every week counts the same
     said = torch.zeros_like(log_weight)
     for weight, term in terms:

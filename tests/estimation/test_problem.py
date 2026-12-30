@@ -7,6 +7,7 @@ from torch import Generator, Tensor
 
 from energypilot.contracts.learning import Policy
 from energypilot.estimation._problem import POLICIES, Habit, Series, draw_series, draw_start, move, play
+from tests.estimation.problems import listed
 
 
 def one(value: float) -> Tensor:
@@ -46,14 +47,14 @@ def test_the_reward_is_the_bill_and_the_wear() -> None:
     done = play(night(price=0.30, net_kw=1.5), one(0.2625), Habit("rule"), Generator())
 
     first = -(-0.04 * 0.495 + 0.012 * 1.995)  # it gives 1.995 kW, sells 0.495 at 0.04 and pays the wear
-    assert done.reward[0].tolist() == pytest.approx([first, -0.30 * 1.5])
-    assert done.cost[0, :, 0].tolist() == [0.0, 0.0]
+    assert listed(done.reward[0]) == pytest.approx([first, -0.30 * 1.5])
+    assert listed(done.cost[0, :, 0]) == [0.0, 0.0]
 
 
 def test_the_budget_is_what_is_bought_above_three_kilowatts() -> None:
     done = play(night(price=0.05, net_kw=1.5, hour=2), one(0.0), Habit("cheap-hours"), Generator())
 
-    assert done.cost[0, :, 0].tolist() == pytest.approx([1.5 + 2 - 3] * 2)
+    assert listed(done.cost[0, :, 0]) == pytest.approx([1.5 + 2 - 3] * 2)
 
 
 def test_the_window_can_be_read_again_from_what_was_written_down() -> None:
@@ -62,7 +63,7 @@ def test_the_window_can_be_read_again_from_what_was_written_down() -> None:
     done = play(draw_series(random, 14, 24), draw_start(random, 14), Habit("rule", 0.5), Generator().manual_seed(2))
 
     assert [tuple(tensor.shape) for tensor in (done.obs, done.action, done.active)] == [(14, 25, 56), (14, 24, 1), (14, 25, 1)]
-    assert done.week.tolist() == [0] * 7 + [1] * 7
+    assert listed(done.week) == [0] * 7 + [1] * 7
     charge, price, net = (done.obs[..., column].double() for column in range(3))
     meter, after = move(charge[:, :-1], 4 * done.action[..., 0].double())
     bought = net[:, :-1] + meter
@@ -92,7 +93,7 @@ def test_a_habit_does_what_its_density_says() -> None:
 
     usual = done.log_mu.exp() > 0.5
     assert float(usual.double().mean()) == pytest.approx(0.84, abs=0.01)
-    assert sorted(set(done.log_mu.exp().flatten().tolist())) == pytest.approx([0.04, 0.84])
+    assert sorted(set(listed(done.log_mu.exp().flatten()))) == pytest.approx([0.04, 0.84])
     habit, obs, active = Habit("rule", 0.2), done.obs[None, :, :-1].flatten(1, 2), done.active[None, :, :-1].flatten(1, 2)
     assert torch.allclose(habit.log_prob(obs, done.action.flatten(0, 1)[None], active)[0], done.log_mu.flatten())
     everything = [
@@ -108,7 +109,7 @@ def test_without_noise_a_rule_only_does_its_mean(name: str) -> None:
     obs, active = done.obs[:, :-1].flatten(0, 1)[None], done.active[:, :-1].flatten(0, 1)[None]
 
     if name == "random":
-        assert set(done.action.flatten().tolist()) == {-1.0, -0.5, 0.0, 0.5, 1.0}
+        assert set(listed(done.action.flatten())) == {-1.0, -0.5, 0.0, 0.5, 1.0}
         assert torch.allclose(done.log_mu.exp(), torch.tensor(0.2))
     else:
         assert torch.equal(Habit(name).mean(obs)[0], done.action.flatten(0, 1))
