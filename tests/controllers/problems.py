@@ -84,7 +84,7 @@ def drawn(seed: int, plant: Plant | None = None, *, rows: int | None = None) -> 
         battery_floor_kwh=floors,
         battery_full_kwh=full,
         device_kwh=rng.uniform(0.0, plant.device_capacity_kwh) * plugged[0],
-        device_low_kw=np.zeros(by_device),
+        device_least_kw=np.zeros((homes, devices)),
         device_high_kw=rng.uniform(1.0, 8.0, (homes, devices)) * plugged,
         device_export_kw=rng.uniform(1.0, 5.0, (homes, devices)) * rng.integers(0, 2, (homes, devices)) * plugged,
         plugged=plugged,
@@ -106,10 +106,12 @@ class Model:
     bounds: list[tuple[float, float]] = field(default_factory=list[tuple[float, float]])
     equal: list[tuple[Terms, float]] = field(default_factory=list[tuple[Terms, float]])
     below: list[tuple[Terms, float]] = field(default_factory=list[tuple[Terms, float]])
+    whole: list[int] = field(default_factory=list[int])  # 1 for the unknowns that can only be whole numbers
 
-    def new(self, *, low: float = 0.0, high: float = np.inf, cost: float = 0.0) -> int:
+    def new(self, *, low: float = 0.0, high: float = np.inf, cost: float = 0.0, whole: bool = False) -> int:
         self.bounds.append((low, high))
         self.cost.append(cost)
+        self.whole.append(int(whole))
         return len(self.cost) - 1
 
     def solve(self) -> float:
@@ -120,7 +122,7 @@ class Model:
             return matrix, np.array([side for _, side in rows])
 
         limits = dense([row for row in self.below if np.isfinite(row[1])])
-        done = linprog(self.cost, *limits, *dense(self.equal), self.bounds, method="highs")
+        done = linprog(self.cost, *limits, *dense(self.equal), self.bounds, method="highs", integrality=self.whole)
         assert done.fun is not None, done.message
         return float(done.fun)
 
@@ -185,7 +187,11 @@ def _device(m: Model, plant: Plant, w: Window, b: int, d: int) -> list[Terms]:
         if not w.plugged[k, b, d]:
             flows.append({})
             continue
-        taken = m.new(low=w.device_low_kw[k, b, d], high=w.device_high_kw[k, b, d], cost=hours * early(hours, w.buy.size, k))
+        most, least = w.device_high_kw[k, b, d], w.device_least_kw[b, d]
+        taken = m.new(high=most, cost=hours * early(hours, w.buy.size, k))
+        if least > 0:
+            starts = m.new(high=1.0, whole=True)
+            m.below += [({taken: 1.0, starts: -most}, 0.0), ({taken: -1.0, starts: least}, 0.0)]
         given = m.new(high=w.device_export_kw[k, b, d], cost=hours * w.wear_price[b])
         held, comes = m.new(high=capacity), not np.isnan(w.arrival_kwh[k, b, d])
         start = w.device_kwh[b, d] if k == 0 else w.arrival_kwh[k, b, d] if comes else 0.0
@@ -214,6 +220,8 @@ def broken(plant: Plant, w: Window, x: Unknowns[Floats]) -> dict[str, float]:
     hours, root, rows = plant.step_hours, np.sqrt(plant.battery_efficiency), range(w.buy.size)
     net = x.bought + x.over - x.sold
     worst: dict[str, float] = {}
+    full: Floats = plant.charge_curve[0]
+    admits: Floats = plant.charge_curve[1]
 
     def told(rule: str, *amounts: Floats) -> None:
         worst[rule] = max(float(amount.max(initial=0.0)) for amount in amounts)
@@ -223,12 +231,13 @@ def broken(plant: Plant, w: Window, x: Unknowns[Floats]) -> dict[str, float]:
     stored: Floats = w.battery_kwh
     for k in rows:
         stored = plant.kept_charge * stored
-        admitted = plant.battery_kw * np.interp(stored / plant.battery_capacity_kwh, plant.charge_curve[0], plant.charge_curve[1])
+        admitted = plant.battery_kw * np.interp(stored / plant.battery_capacity_kwh, full, admits)
         told(f"charge curve {k}", x.charge[k] - admitted)
         stored = stored + hours * (root * x.charge[k] - x.discharge[k] / root)
         told(f"battery {k}", stored - w.battery_full_kwh, w.battery_floor_kwh[k] - stored, np.abs(stored - x.stored[k]))
     told("inverter", x.charge - plant.battery_kw, x.discharge - plant.battery_kw)
-    told("charger", x.taken - w.device_high_kw, w.device_low_kw - x.taken, x.given - w.device_export_kw)
+    told("charger", x.taken - w.device_high_kw, x.given - w.device_export_kw)
+    told("charger that starts", np.minimum(x.taken, w.device_least_kw - x.taken))
     held, capacity = w.device_kwh, plant.device_capacity_kwh
     for k in rows:
         flowed = hours * (plant.device_efficiency * x.taken[k] - x.given[k] / plant.device_efficiency)

@@ -1,5 +1,6 @@
 """The predictive control: what it asks for in cases worked out by hand, and what it does when something goes wrong."""
 
+import json
 from dataclasses import replace
 from typing import Any
 
@@ -37,7 +38,7 @@ def view_of(bank: ScenarioBank, **start: Any) -> View:
 
 def plan_of(view: View, **settings: Any) -> tuple[Window, Solution]:
     """The first plan of the first community, whole."""
-    chosen = MpcSettings(**settings)
+    chosen = MpcSettings.model_validate_json(json.dumps(settings))
     ahead = view.outlook(chosen.horizon_hours)
     window = window_of(view, ahead, 0, chosen)
     rows = ahead.buy.shape[1]
@@ -100,7 +101,7 @@ def test_with_the_output_power_it_asks_for_exactly_what_it_planned() -> None:
 def test_a_charger_is_not_asked_for_less_than_its_least_power(target: float, rows: int, asked: float) -> None:
     bank = with_session(day(), first=NOW, rows=rows, arrival=20.0, target=target)
 
-    assert order(bank, margin_kwh=0.0).device_kw[0, 0, CAR] == pytest.approx(asked)
+    assert order(bank).device_kw[0, 0, CAR] == pytest.approx(asked)
 
 
 def test_the_peak_that_is_already_paid_is_free_and_the_one_of_the_next_month_starts_again() -> None:
@@ -117,12 +118,12 @@ def test_the_peak_that_is_already_paid_is_free_and_the_one_of_the_next_month_sta
     bank = with_session(bank, first=NOW, rows=5, arrival=20.0, target=20.0 + 0.8 * 14)
 
     view = view_of(bank, peak_kw=np.array([[5.0]]))
-    window, plan = plan_of(view, margin_kwh=0.0)
+    window, plan = plan_of(view)
 
     assert plan.device_kw[:6, 0, CAR].tolist() == pytest.approx([4, 4, 2, 2, 2, 0])
     assert plan.x.peak.ravel().tolist() == pytest.approx([5, 3])
     assert window.peak_price == 2.0
-    assert mpc(margin_kwh=0.0).act(view).device_kw[0, 0, CAR] == pytest.approx(4.0)
+    assert mpc().act(view).device_kw[0, 0, CAR] == pytest.approx(4.0)
 
 
 def test_two_communities_of_a_batch_with_different_tariffs_get_their_own_plan() -> None:
@@ -134,7 +135,7 @@ def test_two_communities_of_a_batch_with_different_tariffs_get_their_own_plan() 
     for g in range(2):
         bank = with_session(bank, where=(g, 0, CAR), first=NOW, rows=10, arrival=20.0, target=20.0 + 0.8 * 15)
 
-    asked = mpc(margin_kwh=0.0).act(view_of(bank)).device_kw[:, 0, CAR]
+    asked = mpc().act(view_of(bank)).device_kw[:, 0, CAR]
 
     # The first one pays for its peak, so it spreads 15 kWh over ten hours. The other one has no reason to wait.
     assert asked.tolist() == pytest.approx([1.5, 7.0])
@@ -216,8 +217,7 @@ def test_with_the_future_known_and_a_constant_efficiency_it_pays_what_it_planned
         first = NOW + int(rng.integers(0, 12))
         bank = with_session(bank, where=(0, home, CAR), first=first, rows=11, arrival=10.0, target=10.0 + 0.8 * 20)
     bank = with_devices(bank, least_kw=np.zeros_like(bank.devices.least_kw))
-    settings: dict[str, Any] = {"final_value": 0.0, "margin_kwh": 0.0, "output": "power"}
-    settings["charge_curve"] = ((0.0, 1.0), (1.0, 1.0))
+    settings: dict[str, Any] = {"final_value": 0.0, "output": "power", "charge_curve": [[0.0, 1.0], [1.0, 1.0]]}
 
     trace = run_episodes(simulate(bank, forecaster="perfect"), mpc(**settings), boxes())
     planned = money(*plan_of(view_of(bank), **settings), 1.0)

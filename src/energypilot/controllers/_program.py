@@ -55,8 +55,8 @@ class Window:
     battery_floor_kwh: Floats  # [H, B]
     battery_full_kwh: Floats  # [B]
     device_kwh: Floats  # [B, D] at the start, in those that are plugged in
-    device_low_kw: Floats  # [H, B, D] least that a device has to take
-    device_high_kw: Floats  # [H, B, D] most that it may take, 0 if it is not plugged in
+    device_least_kw: Floats  # [B, D] with less than this a charger does not start
+    device_high_kw: Floats  # [H, B, D] most that a device may take, 0 if it is not plugged in
     device_export_kw: Floats  # [H, B, D] most that it may give back
     plugged: Bools  # [H, B, D]
     departs: Bools  # [H, B, D]
@@ -200,23 +200,59 @@ class Program:
         return np.searchsorted(columns[order], np.arange(self._columns + 1)), rows[order], values[order]
 
     def solve(self, window: Window) -> Solution | None:
-        """The cheapest plan. None if the solver gives up, or if something in the window is not a number."""
+        """The cheapest plan that finds. None if the solver gives up, or if something in the window is not a number.
+
+        A linear problem cannot say that a charger gives nothing or its least power. So, while some row falls in between, those
+        rows are set to one or the other and the rest is solved again. Every pass has fewer rows left.
+        """
         if (window.sell > window.buy).any():
             raise ValueError("a sold kWh is worth more than a bought one: buying to sell would never end")
-        cost, bounds, sides = self._costs(window), self._bounds(window), self._sides(window)
-        if any(np.isnan(part).any() for part in (cost, *bounds, *sides)):
+        cost, (low, high), sides = self._costs(window), self._bounds(window), self._sides(window)
+        if any(np.isnan(part).any() for part in (cost, low, high, *sides)):
             return None  # the solver would keep the last numbers and answer another question
-        columns, rows = np.arange(self._columns, dtype=np.int32), np.arange(self._rows, dtype=np.int32)
-        self._solver.changeColsCost(self._columns, columns, cost)
-        self._solver.changeColsBounds(self._columns, columns, *bounds)
-        self._solver.changeRowsBounds(self._rows, rows, *sides)
+        self._solver.changeColsCost(self._columns, np.arange(self._columns, dtype=np.int32), cost)
+        self._solver.changeRowsBounds(self._rows, np.arange(self._rows, dtype=np.int32), *sides)
+        least, column = window.device_least_kw, self._at.taken
+        while (values := self._cheapest(low, high)) is not None:
+            taken = values[column]
+            weak = np.asarray((taken > WATT) & (taken < least - WATT), np.bool_)
+            if not weak.any():
+                values[column] = np.where(taken > WATT, np.maximum(taken, least), 0.0)
+                cost = self._solver.getInfo().objective_function_value
+                return Solution(cost=cost, x=Unknowns.of(lambda name, found=values: found[self._x[name]]))
+            on = self._started(window, taken, weak, low[column] > 0)
+            low[column] = np.where(on, least, low[column])
+            high[column] = np.where(weak & ~on, 0.0, high[column])
+        return None
+
+    def _cheapest(self, low: Floats, high: Floats) -> Floats | None:
+        """The best value of every column between these bounds, from the last solution on."""
+        self._solver.changeColsBounds(self._columns, np.arange(self._columns, dtype=np.int32), low, high)
         self._solver.run()
-        if self._solver.getModelStatus() != self._optimal:
-            self._solver.clearSolver()
-            return None
-        values = np.array(self._solver.getSolution().col_value)
-        cost = self._solver.getInfo().objective_function_value
-        return Solution(cost=cost, x=Unknowns.of(lambda name: values[self._x[name]]))
+        if self._solver.getModelStatus() == self._optimal:
+            return np.array(self._solver.getSolution().col_value)
+        self._solver.clearSolver()
+        return None
+
+    def _started(self, w: Window, taken: Floats, weak: Bools, already: Bools) -> Bools:
+        """The weak rows where the charger starts: in every stay, as many as their energy fills, and the strongest first."""
+        plant, on = self._plant, np.zeros_like(weak)
+        leaves, _ = stays(w)
+        stay = np.cumsum(leaves, 0) - leaves
+        for b, d in np.argwhere(weak.any(0)).tolist():
+            least, capacity = w.device_least_kw[b, d], plant.device_capacity_kwh[b, d]
+            for s in np.unique(stay[weak[:, b, d], b, d]).tolist():
+                here = np.flatnonzero((stay[:, b, d] == s) & w.plugged[:, b, d])
+                rows, power = here[weak[here, b, d]], taken[here, b, d]
+                many = round(power[weak[here, b, d]].sum() / least)
+                if power.max() < least - WATT:
+                    many = max(many, 1)  # nobody else can take that energy
+                brought = w.arrival_kwh[here[0], b, d]
+                room = capacity - (w.device_kwh[b, d] if np.isnan(brought) else brought)
+                fit = int(room / (plant.step_hours * plant.device_efficiency[b, d] * least) + 1e-9)
+                many = min(many, fit - np.count_nonzero(already[here, b, d]))
+                on[rows[np.argsort(-taken[rows, b, d], kind="stable")[: max(many, 0)]], b, d] = True
+        return on
 
     def _costs(self, w: Window) -> Floats:
         x, hours, cost = self._at, self._plant.step_hours, np.zeros(self._columns)
@@ -243,7 +279,7 @@ class Program:
         high[x.bought], high[x.sold] = w.home_import_kw, w.home_export_kw
         limited = np.isfinite(w.home_export_kw) | np.isfinite(w.community_export_kw)[:, None]
         high[x.wasted] = np.where(limited, np.maximum(np.maximum(w.pv_kw, w.pv_kw - w.load_kw), 0.0), 0.0)
-        low[x.taken], high[x.taken], high[x.given] = w.device_low_kw, w.device_high_kw, w.device_export_kw
+        high[x.taken], high[x.given] = w.device_high_kw, w.device_export_kw
         low[x.peak] = w.least_peak_kw
 
         leaves, brought = stays(w)

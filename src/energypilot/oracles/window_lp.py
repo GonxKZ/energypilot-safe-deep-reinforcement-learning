@@ -1,15 +1,13 @@
 """The linear problem of the predictive control for the whole window at once, with everything that will happen known."""
 
-from dataclasses import replace
-
 import numpy as np
 from pydantic import PositiveFloat
 
-from energypilot.contracts.arrays import Bools, Floats
+from energypilot.contracts.arrays import Floats
 from energypilot.contracts.control import Oracle, Plan, View
 from energypilot.contracts.scenario import ScenarioBank
 from energypilot.contracts.simulation import Start
-from energypilot.controllers._program import WATT, Plant, Program, Solution, Window, stays
+from energypilot.controllers._program import Plant, Program, Solution, Window
 from energypilot.registry import Component, Settings
 
 
@@ -45,53 +43,13 @@ class WindowLp:
                 missing_price=self._settings.missing_price,
                 excess_price=self._settings.excess_price,
             )
-            plan = _startable(program, plant, window, view.devices.least_kw[g])
+            plan = program.solve(window)
             if plan is None:
                 raise ArithmeticError(f"the solver found no plan for the scenario {name!r}")
             power[g, rows, :, 0], power[g, rows, :, 1:] = plan.battery_kw, plan.device_kw
             stored[g, rows, :, 0], stored[g, rows, :, 1:] = plan.x.stored, _held(plant, window, plan)
             objective[g] = _money(plant, window, plan)
         return Plan(power_kw=power, stored_kwh=stored, objective=objective)
-
-
-def _startable(program: Program, plant: Plant, w: Window, least_kw: Floats) -> Solution | None:
-    """The plan when no charger is asked for less than its least power, with which it would not start.
-
-    The linear problem does not know about that gap. So each pass says on or off for the rows that fell into it, and solves
-    the rest again. There are fewer rows left in every pass, so this ends.
-    """
-    while (plan := program.solve(w)) is not None:
-        taken = plan.x.taken
-        weak = np.asarray((taken > WATT) & (taken < least_kw - WATT), np.bool_)
-        if not weak.any():
-            return replace(plan, x=replace(plan.x, taken=np.where(taken > WATT, np.maximum(taken, least_kw), 0.0)))
-        on = _switched_on(plant, w, taken, weak, least_kw)
-        w = replace(
-            w,
-            device_low_kw=np.where(on, least_kw, w.device_low_kw),
-            device_high_kw=np.where(weak & ~on, 0.0, w.device_high_kw),
-        )
-    return None
-
-
-def _switched_on(plant: Plant, w: Window, taken: Floats, weak: Bools, least_kw: Floats) -> Bools:
-    """The weak rows that will charge at the least power or more: in every stay, as many as their energy fills, the strongest."""
-    leaves, _ = stays(w)
-    stay = np.cumsum(leaves, 0) - leaves
-    on = np.zeros_like(weak)
-    for b, d in np.argwhere(weak.any(0)).tolist():
-        one = plant.step_hours * plant.device_efficiency[b, d] * least_kw[b, d]  # kWh of a row at the least power
-        for s in np.unique(stay[weak[:, b, d], b, d]).tolist():
-            here = np.flatnonzero((stay[:, b, d] == s) & w.plugged[:, b, d])
-            rows = here[weak[here, b, d]]
-            brought = w.arrival_kwh[here[0], b, d]
-            start = w.device_kwh[b, d] if np.isnan(brought) else brought
-            already = np.count_nonzero(w.device_low_kw[here, b, d])
-            fit = int((plant.device_capacity_kwh[b, d] - start) / one + 1e-9) - already
-            alone = already == 0 and taken[here, b, d].max() < least_kw[b, d] - WATT
-            many = min(max(round(taken[rows, b, d].sum() / least_kw[b, d]), int(alone)), fit)
-            on[rows[np.argsort(-taken[rows, b, d], kind="stable")[: max(many, 0)]], b, d] = True
-    return on
 
 
 def _plant(bank: ScenarioBank, view: View, g: int) -> Plant:
@@ -134,7 +92,7 @@ def _window(bank: ScenarioBank, view: View, g: int) -> Window:
         * kept ** np.arange(1, period.size + 1)[:, None],
         battery_full_kwh=battery.full_kwh[g],
         device_kwh=view.devices.stored_kwh[g],
-        device_low_kw=np.zeros(plugged.shape),
+        device_least_kw=view.devices.least_kw[g],
         device_high_kw=view.devices.import_kw[g] * plugged,
         device_export_kw=view.devices.export_kw[g] * plugged,
         plugged=plugged,

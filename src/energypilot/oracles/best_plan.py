@@ -47,12 +47,12 @@ class BestPlan:
         shape = (*bank.series.load_kw.shape, 1 + len(bank.devices.kind))
         power, stored, objective = np.zeros(shape), np.zeros(shape), np.zeros(len(bank.ids))
         for g, chosen in enumerate(best):
-            flows = done[chosen].flows
-            live = flows.live[:, g]
+            trace = done[int(chosen)]
+            flows, live = trace.flows, trace.flows.live[:, g]
             rows = flows.row[live, g]
             power[g, rows] = flows.unit_kw[live, g]
             stored[g, rows, :, 0], stored[g, rows, :, 1:] = flows.battery_kwh[live, g], flows.device_kwh[live, g]
-            objective[g] = bill(done[chosen], bank)[g].sum()
+            objective[g] = bill(trace, bank)[g].sum()
         return Plan(power_kw=power, stored_kwh=stored, objective=objective)
 
 
