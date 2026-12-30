@@ -31,7 +31,7 @@ from energypilot.runs import write_whole
 
 arrow: Any = pa  # neither of them ships type information
 pq: Any = parquet
-FORMAT = 1
+FORMAT = 1  # one more whenever a record gains or loses a field, because the files of before do not have it
 KEY = b"energypilot"  # of the header, among the metadata of the file
 
 
