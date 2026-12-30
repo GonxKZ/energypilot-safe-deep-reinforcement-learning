@@ -1,0 +1,3 @@
+# As train, but each home has another battery, demand and sun. `graded` can also vary how wrong the forecast is.
+name: california-2022
+settings: { bank: train-varied }

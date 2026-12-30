@@ -1,0 +1,3 @@
+# The same scenarios three times, from easy to hard: only the battery, also the car, and everything with limits and a peak price.
+name: california-2022
+settings: { bank: train-stages }

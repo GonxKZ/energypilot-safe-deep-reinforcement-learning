@@ -1,0 +1,3 @@
+# Test, sealed until the end: homes that a policy has seen, in new weeks. The same 4 communities as e0.
+name: california-2022
+settings: { bank: e1 }

@@ -1,0 +1,3 @@
+# As validation, with other draws and with conditions that vary as in train-varied.
+name: california-2022
+settings: { bank: validation-varied }
