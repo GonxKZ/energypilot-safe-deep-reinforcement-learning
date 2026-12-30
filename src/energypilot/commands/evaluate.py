@@ -1,5 +1,6 @@
 """``energypilot evaluate``: the same scenarios for every control and bound of a configuration, and what each one costs."""
 
+import json
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
@@ -9,7 +10,6 @@ import polars as pl
 import typer
 from pydantic import NonNegativeInt, model_validator
 
-from energypilot import provenance
 from energypilot.config import load, offered_by, runs_folder
 from energypilot.contracts.control import Controller, Forecaster, ForecasterFactory, Oracle
 from energypilot.contracts.safety import SafetyLayer
@@ -165,7 +165,8 @@ def play(config: Evaluation, name: str, runs: Path | None) -> None:
         scores = evaluate(config, bank)
         write_whole(folder / "scores.parquet", scores.write_parquet)
     typer.echo(f"{table(config, bank, scores)}\n\nSaved in {folder}")
-    if provenance.source()["clean"] is False:
+    # Git was asked before writing anything. Now the folder of the run could be a change by itself.
+    if json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["clean"] is False:
         typer.echo("The code has changes without a commit, so this run cannot be published.")
 
 

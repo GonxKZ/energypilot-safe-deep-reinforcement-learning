@@ -7,6 +7,7 @@ import numpy as np
 import polars as pl
 import pytest
 
+from energypilot import provenance
 from energypilot.commands.evaluate import Evaluation, evaluate, labels, table
 from energypilot.config import ConfigError, load
 from energypilot.contracts.scenario import ScenarioBank
@@ -169,3 +170,18 @@ def test_a_saved_run_holds_the_table_and_its_origin(written: Path, tmp_path: Pat
     manifest = json.loads((folder / "manifest.json").read_text())
     assert manifest["seeds"] == [0]
     assert manifest["banks"][0]["split"] == "synthetic"
+
+
+@pytest.mark.parametrize("clean", [True, False, None])
+def test_the_warning_about_the_code_says_the_same_as_the_manifest(
+    written: Path, tmp_path: Path, run: Run, monkeypatch: pytest.MonkeyPatch, clean: bool | None
+) -> None:
+    """The folder of the run can be a change by itself, if it is in the repository and git does not ignore it."""
+    answers = iter([clean])
+    monkeypatch.setattr(provenance, "source", lambda: {"commit": "0123abc", "clean": next(answers, False)})
+
+    _, told, _ = run("evaluate", "--config", str(written), "--output", str(tmp_path / "mine"))
+
+    (folder,) = (tmp_path / "mine").iterdir()
+    assert json.loads((folder / "manifest.json").read_text())["clean"] is clean
+    assert ("cannot be published" in told) == (clean is False)
