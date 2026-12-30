@@ -40,6 +40,21 @@ def test_the_problems_drawn_have_everything_that_can_happen() -> None:
     assert any((w.final_goal_kwh > 0).any() for w in windows)
 
 
+def test_the_passes_end_close_to_the_exact_plan() -> None:
+    """The exact one says with a whole number whether each charger is on. The passes never cost more than the dearest kWh."""
+    extra: list[float] = []
+    for seed in range(30):
+        plant, window = drawn(seed, rows=12)
+        window = replace(window, device_least_kw=0.3 * window.device_high_kw.max(0))
+        found = solved(plant, window)
+        assert {rule: amount for rule, amount in broken(plant, window, found.x).items() if amount > 1e-6} == {}
+        extra.append(found.cost - cheapest(plant, window))
+
+    assert min(extra) > -1e-6
+    assert max(extra) < 0.5
+    assert np.mean(extra) < 0.05
+
+
 def test_going_on_from_the_last_solution_costs_the_same_as_starting_again() -> None:
     plant, _ = drawn(3)
     reused = program(plant, 24)

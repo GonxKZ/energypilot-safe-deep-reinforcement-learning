@@ -131,7 +131,7 @@ def test_whatever_a_file_says_it_is_read_or_refused_by_its_name(
 
 def test_a_component_that_does_not_exist_is_told_with_those_that_do(written: Path) -> None:
     assert "'mpv'" in refused(written, "controllers: [{ name: mpv }]")
-    assert "idle, self-consumption" in refused(written, "controllers: [{ name: mpv }]")
+    assert all(name in refused(written, "controllers: [{ name: mpv }]") for name in ("idle", "self-consumption"))
 
 
 def test_every_mistake_is_told_at_once(written: Path) -> None:

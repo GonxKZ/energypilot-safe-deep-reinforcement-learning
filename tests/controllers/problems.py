@@ -123,7 +123,8 @@ class Model:
             return matrix, np.array([side for _, side in rows])
 
         limits = dense([row for row in self.below if np.isfinite(row[1])])
-        done = linprog(self.cost, *limits, *dense(self.equal), self.bounds, method="highs", integrality=self.whole)
+        exact = {"mip_rel_gap": 0.0}
+        done = linprog(self.cost, *limits, *dense(self.equal), self.bounds, "highs", options=exact, integrality=self.whole)
         assert done.fun is not None, done.message
         return float(done.fun)
 
