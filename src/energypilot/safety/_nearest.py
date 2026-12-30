@@ -18,23 +18,20 @@ MOST_STEPS = 200  # a search needs about three; this only makes sure that it end
 
 
 @jit
-def _total(asked: Floats, units: Range, homes: Range, cut: float) -> tuple[float, int, int]:
-    """Sum of the homes when every request loses ``cut``, and how many units would follow if the cut grew or if it shrank."""
-    total, falling, rising = 0.0, 0, 0
+def _total(asked: Floats, units: Range, homes: Range, cut: float) -> tuple[float, int]:
+    """Sum of the homes when every request loses ``cut``, and how many units follow the cut."""
+    total, following = 0.0, 0
     for b in range(asked.shape[0]):
-        home, may_fall, may_rise = 0.0, 0, 0
+        home, moving = 0.0, 0
         for i in range(asked.shape[1]):
             low, high, power = units[0][b, i], units[1][b, i], asked[b, i] - cut
             home += min(max(power, low), high)
-            may_fall += low < power <= high
-            may_rise += low <= power < high
+            moving += low < power < high
         least, most = homes[0][b], homes[1][b]
         total += min(max(home, least), most)
-        if least < home <= most:
-            falling += may_fall
-        if least <= home < most:
-            rising += may_rise
-    return total, falling, rising
+        if least < home < most:
+            following += moving
+    return total, following
 
 
 @jit
@@ -42,21 +39,22 @@ def _search(asked: Floats, units: Range, homes: Range, target: float, cut: float
     """The cut with which the homes add up to ``target``, looked for from ``cut``.
 
     The sum never grows with the cut, and it falls in straight stretches. Newton's method gets to the answer in one step
-    from the stretch where it is. A step that leaves the interval where the answer has to be becomes the middle of it.
+    from the stretch where it is. When it has no step to take, or one that leaves the interval where the answer has to be,
+    the middle of that interval comes next.
     """
     left, right = np.min(asked - units[1]) - 1.0, np.max(asked - units[0]) + 1.0
     for _ in range(MOST_STEPS):
-        total, falling, rising = _total(asked, units, homes, cut)
+        total, following = _total(asked, units, homes, cut)
         over = total - target
         if abs(over) <= CLOSE_KW:
             break
         if over > 0.0:
-            left, following = max(left, cut), falling
+            left = max(left, cut)
         else:
-            right, following = min(right, cut), rising
+            right = min(right, cut)
         if following > 0:
             cut += over / following
-        if following == 0 or not left < cut < right:
+        if not left < cut < right:
             cut = 0.5 * (left + right)
     return cut
 
@@ -162,12 +160,11 @@ def _settle(
 def nearest(
     asked: Floats, units: Range, homes: Range, community: Range, deadline_low: Floats, least_kw: Floats
 ) -> tuple[Floats, Floats]:
-    """Power [N, B, U] and excess [N] of every community. Only the limits of the homes and of the community may be infinite."""
+    """Power [N, B, U] and excess [N] of every community. ``units`` has to be finite, and changes where a charger stops."""
     power, excess = np.empty_like(asked), np.empty(asked.shape[0])
     for n in range(asked.shape[0]):
-        of_units = units[0][n].copy(), units[1][n].copy()
         of_homes, of_community = (homes[0][n], homes[1][n]), (community[0][n], community[1][n])
-        _settle(asked[n], of_units, of_homes, of_community, deadline_low[n], least_kw[n], power[n])
+        _settle(asked[n], (units[0][n], units[1][n]), of_homes, of_community, deadline_low[n], least_kw[n], power[n])
         beyond = _excess(power[n], of_homes, of_community)
         excess[n] = beyond if beyond > ROUNDING_KW else 0.0
     return power, excess

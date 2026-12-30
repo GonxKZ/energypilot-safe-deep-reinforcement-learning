@@ -56,9 +56,8 @@ def _ready(values: Floats) -> Floats:
 
 def distance_kw(power_kw: Floats, requested_kw: Floats) -> Floats:
     """Euclidean distance [N] from what was asked for to what is done. What is not a number asked for nothing."""
-    asked = np.nan_to_num(requested_kw, posinf=np.inf, neginf=-np.inf)
     with np.errstate(over="ignore"):  # a request of 1e300 kW is infinitely far away
-        return np.sqrt(((power_kw - asked) ** 2).sum((-1, -2)))
+        return np.sqrt(((power_kw - np.nan_to_num(requested_kw)) ** 2).sum((-1, -2)))
 
 
 def late_kw(power_kw: Floats, limits: PowerLimits) -> Floats:
