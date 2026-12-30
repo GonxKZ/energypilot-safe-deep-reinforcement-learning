@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from energypilot import commands
+from energypilot.commands.evaluate import Evaluation
 from energypilot.config import ConfigError, load, load_choice
 from energypilot.registry import Settings
 
@@ -44,6 +45,19 @@ FILES = [file for file in sorted(CONFIGS.rglob("*")) if file.is_file()]
 @pytest.mark.parametrize("file", FILES, ids=lambda file: str(file.relative_to(CONFIGS)))
 def test_the_file_is_valid(file: Path) -> None:
     check(file, CONFIGS)
+
+
+@pytest.mark.parametrize(
+    ("name", "changed"), [("example-free-peak", {"peak_price": 0.0}), ("example-limits", {"community_import_kw": 18.0})]
+)
+def test_each_condition_of_the_example_changes_one_thing(name: str, changed: dict[str, float]) -> None:
+    usual, other = (load(CONFIGS / "evaluation" / f"{file}.yaml", Evaluation).model_dump() for file in ("example", name))
+
+    assert other["title"] != usual["title"]
+    assert other["scenario"]["settings"] == usual["scenario"]["settings"] | changed
+    for one in (usual, other):
+        del one["title"], one["scenario"]["settings"]
+    assert other == usual
 
 
 def test_there_are_files_to_check() -> None:

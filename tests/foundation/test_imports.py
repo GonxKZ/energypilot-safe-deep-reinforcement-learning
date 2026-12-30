@@ -16,7 +16,10 @@ KEEPS_AWAY_FROM = {
     "networks": {"simulation", "scenarios", "environment"},
     "estimation": {"simulation", "scenarios", "environment"},
     "controllers": {"simulation", "scenarios"},
-    "evaluation": {"agents", "training"},
+    "evaluation": {"agents", "training", "commands"},
+    "metrics": {"simulation", "controllers", "safety", "agents", "evaluation", "commands"},
+    "statistics": {"simulation", "metrics", "evaluation", "commands"},
+    "reports": {"simulation", "evaluation", "commands"},
     "training": {"studies", "commands"},
 }
 
@@ -70,6 +73,9 @@ def test_every_arrow_of_the_package_is_allowed() -> None:
         ("controllers/mpc.py", "def act():\n    from energypilot.simulation.kernel import move_communities"),
         ("controllers/mpc.py", "if TYPE_CHECKING:\n    from energypilot.scenarios.synthetic import build"),
         ("evaluation/match.py", "from energypilot.training.online import train"),
+        ("metrics/cost.py", "from energypilot.simulation.batch import BatchSimulator"),
+        ("statistics/compare.py", "from energypilot.metrics.cost import COMPONENTS"),
+        ("reports/page.py", "from energypilot.commands.evaluate import Evaluation"),
         ("training/online.py", "from energypilot.commands.evaluate import evaluate"),
         ("simulation/batch.py", "from citylearn.energy_model import Battery"),
         ("scenarios/california.py", "from urllib import request"),

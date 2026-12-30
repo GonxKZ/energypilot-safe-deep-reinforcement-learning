@@ -1,0 +1,22 @@
+# Is it worth spreading the charge of the car over the night? Here the tariff charges the highest power of the month. The
+# other two files change one thing each, and a page shows the three conditions together:
+#
+#   energypilot evaluate --config configs/evaluation/example.yaml
+#   energypilot evaluate --config configs/evaluation/example-free-peak.yaml
+#   energypilot evaluate --config configs/evaluation/example-limits.yaml
+#   energypilot report html runs/<the first one> runs/<the second one> runs/<the third one>
+#
+# The homes are invented: this shows how to compare controls, not a result.
+title: Se cobra el pico
+scenario:
+  name: synthetic
+  settings: { scenarios: 12, days: 14, home_import_kw: null, community_import_kw: null, peak_price: 4.81 }
+forecaster: { name: persistence }
+controllers: # each one may also have a forecaster, a safety layer, a fallback and seeds of its own
+  - { name: self-consumption, method: carga a tope, settings: { charge: flat-out } }
+  - { name: self-consumption, method: carga repartida, settings: { charge: even } }
+  - { name: idle, method: sin batería }
+safety: { name: boxes }
+compare:
+  reference: carga a tope
+  budgets: { service_kwh: 0.5, request_kwh: 1.0 }

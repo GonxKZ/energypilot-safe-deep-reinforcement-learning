@@ -1,0 +1,14 @@
+# The same as example.yaml, with a community that cannot buy more than 18 kW. The safety layer `boxes` does not enforce it.
+title: Con un límite de 18 kW
+scenario:
+  name: synthetic
+  settings: { scenarios: 12, days: 14, home_import_kw: null, community_import_kw: 18, peak_price: 4.81 }
+forecaster: { name: persistence }
+controllers:
+  - { name: self-consumption, method: carga a tope, settings: { charge: flat-out } }
+  - { name: self-consumption, method: carga repartida, settings: { charge: even } }
+  - { name: idle, method: sin batería }
+safety: { name: boxes }
+compare:
+  reference: carga a tope
+  budgets: { service_kwh: 0.5, request_kwh: 1.0 }
