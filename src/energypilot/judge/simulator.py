@@ -1,4 +1,4 @@
-"""The same communities moved by CityLearn 3.10.3. It is about a thousand times slower than the kernel, so it only judges."""
+"""The same communities moved by CityLearn 3.10.3. It goes one by one and home by home in Python, so it only judges."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory

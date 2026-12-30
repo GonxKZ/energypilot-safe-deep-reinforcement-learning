@@ -68,7 +68,7 @@ Todo lo que no depende del control (calendario, precios, medidas, pronósticos, 
 
 ### Media, desviación y rango
 
-Después de dividir por una escala fija, a cada número se le resta su media y se divide entre su desviación, que no baja de 0,05. Sin ese suelo, lo que apenas se mueve al aprender parecería enorme después: la capacidad de una batería cambia unas milésimas en una semana y 0,17 kWh en un año.
+Después de dividir por una escala fija, a cada número se le resta su media y se divide entre su desviación, que no baja de 0,05. Sin ese suelo, lo que apenas se mueve al aprender parecería enorme después: con el autoconsumo, una batería de 6,4 kWh pierde unas milésimas de kWh en una semana y hasta 0,15 en un año.
 
 - La media, la desviación y el rango (percentiles 0,1 y 99,9) se calculan jugando dos veces todo el banco: una con el autoconsumo de siempre y otra con órdenes al azar, porque una política pasa por estados así antes de haber aprendido nada.
 - Solo pueden salir de un banco de entrenamiento o de uno inventado. `Scales` lleva el nombre y la huella del suyo, y se niega a existir con otro.
@@ -145,3 +145,44 @@ print(judged.flows.net_kw.shape)
 ```
 
 De CityLearn salen la potencia que circula, la energía que se guarda, el desgaste y lo que marca el contador. La vista, el seguimiento del contador, los límites y las cuentas son el mismo código en los dos, porque CityLearn no los tiene o los calcula de otra manera.
+
+Tres cosas se hacen a propósito:
+
+- **Toda llegada dice con cuánta energía viene el coche**, y es una sesión nueva. Si no, CityLearn sigue con el valor de la visita anterior.
+- **Los cortes de luz se aplican después de su fila**, como en el núcleo. Su modelo de corte no se usa, porque también decide por la batería.
+- **Con `home_limits=True`, CityLearn recorta lo que una casa toma por encima de su límite.** Hace de testigo: si la capa de seguridad ya lo evita, no tiene nada que recortar.
+
+### Cuánto se parecen
+
+Las pruebas mandan a los dos las mismas potencias al azar, también más de lo que puede un equipo y menos de lo que necesita un cargador, y comparan cada fila. Pasan por una batería llena y otra vacía, un coche que llega justo detrás de otro, uno que llega casi lleno y una casa en el límite de su conexión. Con cada cambio se juegan 216 horas y 288 cuartos de hora. El año entero se pide aparte:
+
+```bash
+uv run --no-sync pytest -m slow -o log_cli=true --log-cli-level=INFO tests/judge/test_parity.py
+```
+
+| La mayor diferencia en una fila | Se admite | En 8.712 horas |
+|---|---|---|
+| Casas con batería | 10⁻⁵ kWh | 3,5·10⁻⁶ kWh |
+| Casas con batería, coche y aparato | 5·10⁻⁵ kWh | 7,6·10⁻⁶ kWh |
+| Factura del año | 0,01 % | 8·10⁻⁹ % |
+
+CityLearn guarda sus series con unas siete cifras, y de ahí salen diferencias de ese tamaño.
+
+## Cuánto tarda
+
+| | Comunidades a la vez | ms en mover todas una fila | Filas de comunidad por segundo | GHz |
+|---|---|---|---|---|
+| El entorno | 240 | 14,1 | 17.051 | 1,29 |
+| El entorno y la observación | 240 | 16,6 | 14.487 | 1,21 |
+| El entorno | 480 | 20,7 | 23.239 | 1,34 |
+| El entorno y la observación | 480 | 24,4 | 19.681 | 1,35 |
+| El núcleo, al evaluar | 1 | 1,9 | 526 | 1,37 |
+| CityLearn, al evaluar | 1 | 10,5 | 96 | 1,36 |
+
+Cada comunidad tiene cuatro viviendas y cada fila es una hora. Es tiempo de procesador en un hilo de un AMD Ryzen 9 8945HS limitado a 10 W, con otros programas en marcha, y al lado va la frecuencia media del reloj mientras se medía. Con el reloj más rápido saldrían cifras mejores: estas sirven para compararse entre ellas. Se repiten con:
+
+```bash
+uv run --no-sync python -m tests.environment.measure_speed
+```
+
+CityLearn solo, con las 17 viviendas de sus datos de 2022 y sin nada de este proyecto, tarda 12,4 ms por hora simulada, y 30,4 con sus ocho cargadores. Son 400 horas a 1,4 GHz, con el efecto de los demás programas descontado.
