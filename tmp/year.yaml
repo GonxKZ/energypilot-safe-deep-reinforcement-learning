@@ -1,0 +1,7 @@
+# Memory of a whole year: 48 communities of four homes, hour by hour.
+scenario: { name: synthetic, settings: { scenarios: 48, days: 365 } }
+forecaster: { name: persistence }
+controllers:
+  - { name: idle }
+  - { name: self-consumption }
+safety: { name: boxes }

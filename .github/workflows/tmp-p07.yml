@@ -1,0 +1,157 @@
+name: Check the metrics and reports
+
+# It only lives in the branch tmp/p07-check-3, which goes away when its log has been read.
+on:
+  push:
+    branches: ["tmp/p07-check*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  style:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - &uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - run: make setup
+      - name: Only what the package has
+        run: rm -r tmp .github/workflows/tmp-p07.yml
+      - run: uv run --no-sync ruff check --output-format=concise .
+        if: always()
+      - run: uv run --no-sync ruff format --check .
+        if: always()
+      - run: make types
+        if: always()
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *uv
+      - run: make setup
+      - name: Only what the package has
+        run: rm -r tmp .github/workflows/tmp-p07.yml
+      - run: uv run --no-sync pytest -n auto --durations=15
+
+  commits:
+    name: Every commit passes its tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *uv
+      - run: make setup
+      - run: |
+          failed=0
+          for commit in $(git rev-list --reverse --no-merges "$(git merge-base origin/main HEAD)..HEAD" -- src tests docs configs); do
+            git worktree add -q "../at-$commit" "$commit"
+            echo "::group::$(git log -1 --format='%h %s' "$commit")"
+            (cd "../at-$commit" && PYTHONPATH="$PWD/src" "$GITHUB_WORKSPACE/.venv/bin/python" -m pytest -n auto -q --tb=short) || failed=1
+            echo "::endgroup::"
+            echo "$(git log -1 --format='%h %s' "$commit"): so far failed=$failed"
+          done
+          test "$failed" = 0
+
+  red:
+    name: The new tests fail without the change
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *uv
+      - run: make setup
+      - run: |
+          git apply tmp/back.patch
+          git status --short
+          uv run --no-sync pytest -n auto -q tests/reports > told.txt && exit 1
+          grep -E "^(FAILED|ERROR|[0-9]+ )" told.txt
+
+  broken:
+    name: Break one rule at a time
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *uv
+      - run: make setup
+      - run: uv run --no-sync python tmp/mutants.py "$PWD" "$RUNNER_TEMP/copies"
+
+  year:
+    name: Memory of a whole year
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *uv
+      - run: make setup
+      - run: |
+          for shared in "--copies 48" "--copies 12" "--copies 4" "--copies 1" "--copies 12 --processes 4"; do
+            read -ra words <<< "$shared"
+            uv run --no-sync energypilot evaluate --config tmp/year.yaml --output year "${words[@]}" > last.txt
+            uv run --no-sync python tmp/spent.py year "$shared"
+          done
+          cat last.txt
+
+  page:
+    name: Look at the page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *uv
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: make setup
+      - name: The browser and axe
+        run: |
+          mkdir "$RUNNER_TEMP/look"
+          cp tmp/shots.mjs "$RUNNER_TEMP/look/"
+          cd "$RUNNER_TEMP/look"
+          npm init -y > /dev/null
+          npm install --no-fund --no-audit playwright@1.66.1 axe-core@4.10.3
+          npx playwright install --with-deps chromium > /dev/null
+      - name: What a person would do
+        run: |
+          look="$RUNNER_TEMP/look"
+          uv run --no-sync energypilot demo
+          for one in 1/example 2/example-free-peak 3/example-limits; do
+            uv run --no-sync energypilot evaluate --config "configs/evaluation/${one#*/}.yaml" --output "$look/runs/${one%/*}"
+          done
+          uv run --no-sync energypilot report html "$look"/runs/[123]/*/ --output "$look/three.html"
+          uv run --no-sync energypilot report html "$look"/runs/1/*/ --output "$look/one.html"
+          uv run --no-sync energypilot report check
+          PYTHONPATH=. uv run --no-sync python tmp/made_up.py "$look/made"
+          uv run --no-sync energypilot report html "$look"/made/[123]/ --output "$look/made.html"
+          uv run --no-sync energypilot report html "$look/made/4/" --output "$look/few.html"
+          ls -l "$look"/*.html
+      - run: |
+          cd "$RUNNER_TEMP/look"
+          mkdir shots
+          for page in three one made few; do node shots.mjs "$page.html" "$page"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: page
+          path: |
+            ${{ runner.temp }}/look/shots
+            ${{ runner.temp }}/look/*.html
+          retention-days: 2

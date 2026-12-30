@@ -1,0 +1,459 @@
+diff --git a/src/energypilot/reports/_files.py b/src/energypilot/reports/_files.py
+deleted file mode 100644
+index c9ca5bd..0000000
+--- a/src/energypilot/reports/_files.py
++++ /dev/null
+@@ -1,35 +0,0 @@
+-"""Files of results, read so that an error always begins with the name of the one that caused it."""
+-
+-import json
+-from pathlib import Path
+-from typing import Any
+-
+-import polars as pl
+-
+-from energypilot.reports import ReportError
+-
+-
+-def text_of(file: Path, name: str, *, lost: str = "") -> str:
+-    """``name`` is how the error calls the file, and ``lost`` what it says besides when there is none."""
+-    try:
+-        return file.read_text(encoding="utf-8")
+-    except FileNotFoundError:
+-        raise ReportError(f"{name}: there is no such file{lost}") from None
+-    except UnicodeDecodeError as error:
+-        raise ReportError(f"{name}: {error}") from None
+-
+-
+-def json_of(file: Path, name: str, *, lost: str = "") -> dict[str, Any]:
+-    try:
+-        return json.loads(text_of(file, name, lost=lost))
+-    except json.JSONDecodeError as error:
+-        raise ReportError(f"{name}: {error}") from None
+-
+-
+-def csv_of(file: Path, name: str, *, lost: str = "", as_written: bool = False) -> pl.DataFrame:
+-    """With ``as_written``, every value stays as text, with the digits that it has in the file."""
+-    text = text_of(file, name, lost=lost)
+-    try:
+-        return pl.read_csv(text.encode(), infer_schema=not as_written, infer_schema_length=None)
+-    except pl.exceptions.PolarsError as error:
+-        raise ReportError(f"{name}: {error}") from None
+diff --git a/src/energypilot/reports/charts.py b/src/energypilot/reports/charts.py
+index 4841940..3b89f37 100644
+--- a/src/energypilot/reports/charts.py
++++ b/src/energypilot/reports/charts.py
+@@ -26,10 +26,9 @@ class Axis:
+ 
+     ticks: tuple[float, ...]
+     decimals: int
+-    left: int  # % of the width that goes before the first tick
+ 
+     @classmethod
+-    def around(cls, values: Iterable[float], *, left: int = 5) -> "Axis":
++    def around(cls, values: Iterable[float]) -> "Axis":
+         there = [value for value in values if isfinite(value)]
+         low, high = min(there), max(there)
+         width = high - low or abs(high) or 1.0
+@@ -37,18 +36,15 @@ class Axis:
+         step = next(n * power for n in (1, 2, 5, 10) if n * power >= width / 4)
+         first = floor(low / step)
+         last = max(ceil(high / step), first + 1)
+-        return cls(tuple(i * step for i in range(first, last + 1)), max(0, -floor(log10(step))), left)
++        return cls(tuple(i * step for i in range(first, last + 1)), max(0, -floor(log10(step))))
+ 
+     def part(self, value: float) -> float:
+         """How far it is, from 0 to 1."""
+         return (value - self.ticks[0]) / (self.ticks[-1] - self.ticks[0])
+ 
+-    def place(self, value: float) -> float:
+-        """The same in % of the width, with room at both sides for the letters of the first and the last tick."""
+-        return self.left + (95 - self.left) * self.part(value)
+-
+     def across(self, value: float) -> str:
+-        return f"{self.place(value):.2f}%"
++        """The same as a place in the width, with room at both sides for the letters of the first and the last tick."""
++        return f"{5 + 90 * self.part(value):.2f}%"
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+@@ -72,7 +68,7 @@ def savings(told: Sequence[Saving], *, margin: float, label: str) -> Markup:
+         row, height = _saving(one, x, top)
+         rows.append(row)
+         top += height
+-    width = f"{x.place(margin) - x.place(-margin):.2f}%"
++    width = f"{90 * (x.part(margin) - x.part(-margin)):.2f}%"
+     band = tag("rect", class_="band", x=x.across(-margin), y=0, width=width, height=top)
+     zero = tag("line", class_="zero", x1=x.across(0), x2=x.across(0), y1=0, y2=top)
+     return _chart(label, top + 26, band, *_uprights(x, top), zero, *rows)
+@@ -110,14 +106,14 @@ class Place:
+ def plane(places: Sequence[Place], *, titles: tuple[str, str], label: str) -> Markup:
+     """A point with its letter for each method, the small ones of its seeds and the line that nobody has crossed."""
+     dots = [dot for place in places for dot in ((place.x, place.y), *place.seeds)]
+-    x, y = Axis.around((a for a, _ in dots), left=12), Axis.around(b for _, b in dots)  # the numbers of y go at the left
++    x, y = Axis.around(a for a, _ in dots), Axis.around(b for _, b in dots)
+     top, bottom = 34, 274
+ 
+     def down(value: float) -> float:
+         return bottom - (bottom - top) * y.part(value)
+ 
+     levels = [tag("line", class_="grid", x1=0, x2="100%", y1=down(tick), y2=down(tick)) for tick in y.ticks]
+-    heights = [_text(number(tick, y.decimals), 0, down(tick) - 4, class_="quiet") for tick in y.ticks]
++    levels += [_text(number(tick, y.decimals), 0, down(tick) - 4, class_="quiet") for tick in y.ticks]
+     corners = list(pairwise(sorted((place.x, place.y) for place in places if place.ahead)))
+     stairs = [tag("line", class_="front", x1=x.across(a), x2=x.across(c), y1=down(b), y2=down(b)) for (a, b), (c, _) in corners]
+     stairs += [tag("line", class_="front", x1=x.across(c), x2=x.across(c), y1=down(b), y2=down(d)) for (_, b), (c, d) in corners]
+@@ -142,7 +138,6 @@ def plane(places: Sequence[Place], *, titles: tuple[str, str], label: str) -> Ma
+         bottom + 44,
+         *levels,
+         *_uprights(x, bottom),
+-        *heights,
+         *stairs,
+         *seeds,
+         *means,
+@@ -153,18 +148,16 @@ def plane(places: Sequence[Place], *, titles: tuple[str, str], label: str) -> Ma
+ 
+ 
+ def _letters(places: Sequence[Place], x: Axis, down: Callable[[float], float]) -> list[Markup]:
+-    """The letter beside each point, towards the middle. Those that would fall on one another are written together."""
++    """The letter above each point. Those that would fall on one another are written together."""
+     groups: list[tuple[list[str], float, float]] = []
+     for one in places:
+-        near = (names for names, a, b in groups if abs(x.place(one.x) - a) < 5 and abs(down(one.y) - b) < LINE)
++        near = (names for names, a, b in groups if abs(x.part(one.x) - a) < 0.05 and abs(down(one.y) - b) < LINE)
+         names = next(near, None)
+         if names is None:
+-            groups.append(([one.letter], x.place(one.x), down(one.y)))
++            groups.append(([one.letter], x.part(one.x), down(one.y)))
+         else:
+             names.append(one.letter)
+-    # Above the point it would cover its seeds when only the cost tells them apart.
+-    sides = {True: {"dx": -9, "text_anchor": "end"}, False: {"dx": 9, "text_anchor": "start"}}
+-    return [_text(", ".join(names), f"{a:.2f}%", b - 8, class_="name", **sides[a > 50]) for names, a, b in groups]
++    return [_text(", ".join(names), f"{5 + 90 * a:.2f}%", b - 10, class_="name", text_anchor="middle") for names, a, b in groups]
+ 
+ 
+ @dataclass(frozen=True, slots=True, eq=False)
+@@ -238,7 +231,7 @@ def _mean(*, out: bool) -> str:
+     return "mean out" if out else "mean"  # who does not comply is hollow
+ 
+ 
+-def _text(words: str, x: float | str, y: float, **more: str | float) -> Markup:
++def _text(words: str, x: float | str, y: float, **more: str) -> Markup:
+     return tag("text", words, x=x, y=y, **more)
+ 
+ 
+diff --git a/src/energypilot/reports/page.css b/src/energypilot/reports/page.css
+index 21adcbb..5d8a17c 100644
+--- a/src/energypilot/reports/page.css
++++ b/src/energypilot/reports/page.css
+@@ -55,18 +55,9 @@ figcaption { margin-bottom: 0.75rem; max-width: 68ch; }
+ .weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+ .weeks figure { margin: 0; min-width: 0; }
+ .key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin: 0 0 0.75rem; padding: 0; list-style: none; color: var(--quiet); font-size: 0.875rem; }
+-.key li { display: flex; }
+-.key svg { flex: none; width: 1.75rem; height: 0.875rem; margin: 0.25rem 0.375rem 0 0; }
++.key svg { width: 1.75rem; height: 0.875rem; margin-right: 0.375rem; vertical-align: -0.125rem; }
+ .chart { display: block; overflow: visible; }
+-.chart text {
+-  fill: var(--ink);
+-  font-size: 13px;
+-  font-variant-numeric: tabular-nums;
+-  paint-order: stroke; /* a halo, so that no line crosses the letters */
+-  stroke: var(--surface);
+-  stroke-width: 4px;
+-  stroke-linejoin: round;
+-}
++.chart text { fill: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
+ .chart .name { font-weight: 600; }
+ .chart .quiet { fill: var(--quiet); font-size: 12px; }
+ .grid { stroke: var(--grid); stroke-width: 1; }
+@@ -85,14 +76,13 @@ figcaption { margin-bottom: 0.75rem; max-width: 68ch; }
+ .point:hover { fill: var(--ink); fill-opacity: 0.08; }
+ details { margin: 0.75rem 0 0; }
+ summary { cursor: pointer; padding: 0.25rem 0; }
+-.wide { container-type: inline-size; overflow: auto; max-height: 34rem; margin: 0.75rem 0; }
++.wide { overflow: auto; max-height: 34rem; margin: 0.75rem 0; }
+ table { border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+-caption { position: sticky; left: 0; max-width: 100cqw; padding: 0 0 0.5rem; text-align: left; color: var(--quiet); }
++caption { padding: 0 0 0.5rem; text-align: left; color: var(--quiet); }
+ th, td { padding: 0.4rem 0.75rem; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; }
+ thead th { vertical-align: bottom; white-space: nowrap; }
+ tbody th { min-width: 9rem; font-weight: 600; }
+ .number { text-align: right; white-space: nowrap; }
+-.wins, .loses, .even { border: 2px solid var(--plane); }
+ .wins { background: var(--wins); }
+ .loses { background: var(--loses); }
+ .even { background: var(--even); }
+@@ -100,13 +90,8 @@ tbody th { min-width: 9rem; font-weight: 600; }
+ dl { display: grid; grid-template-columns: minmax(7rem, max-content) 1fr; gap: 0.25rem 1rem; margin: 0.75rem 0; }
+ dt { color: var(--quiet); }
+ dd { margin: 0; min-width: 0; }
+-@media (max-width: 40rem) {
+-  dl { display: block; }
+-  dd { margin-bottom: 0.5rem; }
+-}
+ @media print { .wide { overflow: visible; max-height: none; } }
+ @media (forced-colors: active) {
+-  .chart text { stroke: none; }
+   .mean, .seed, .interval, .line, .front { stroke: CanvasText; }
+   .mean { fill: CanvasText; }
+   .mean.out { fill: Canvas; }
+diff --git a/src/energypilot/reports/page.py b/src/energypilot/reports/page.py
+index 03f8bfa..6f2bbea 100644
+--- a/src/energypilot/reports/page.py
++++ b/src/energypilot/reports/page.py
+@@ -3,9 +3,7 @@
+ It tells first who complies and then what each control costs, because a cheap control that misses its service is no use.
+ """
+ 
+-import re
+ from collections.abc import Sequence
+-from datetime import datetime
+ from itertools import pairwise
+ from math import isnan
+ from pathlib import Path
+@@ -61,7 +59,7 @@ def page(title: str, runs: Sequence[Played]) -> str:
+         tag("style", Markup(style)),
+     ]
+     whole = tag("html", tag("head", *head), tag("body", tag("main", tag("h1", title), *body)), lang="es")
+-    return "<!DOCTYPE html>\n" + re.sub(r"(?<=\d) %", "\N{NO-BREAK SPACE}%", whole) + "\n"  # never in two lines
++    return f"<!DOCTYPE html>\n{whole}\n"
+ 
+ 
+ def _headline(run: Played) -> Markup:
+@@ -85,10 +83,9 @@ def _notices(runs: Sequence[Played]) -> list[Markup]:
+     """What has to be known before reading a number."""
+     notes: list[str] = []
+     if any(run.manifest["clean"] is not True for run in runs):
+-        which = "Esta ejecución" if len(runs) == 1 else "Alguna de estas ejecuciones"
+         notes.append(
+-            f"{which} tenía cambios sin confirmar en Git o no dice de qué versión del código sale: sus números no se pueden "
+-            "publicar."
++            "Alguna de estas ejecuciones tenía cambios sin confirmar en Git o no dice de qué versión del código sale: "
++            "sus números no se pueden publicar."
+         )
+     if any(bank["split"] == "synthetic" for run in runs for bank in run.manifest["banks"]):
+         notes.append(
+@@ -192,7 +189,7 @@ def _cautions(run: Played) -> list[str]:
+     first = run.comparison.row(0, named=True)
+     drawn = "tramos de tiempo" if first["unit"] == "block" else "comunidades"
+     notes = [f"El intervalo sale de volver a sortear {drawn}: dice si el resultado aguanta en otras condiciones."]
+-    if (run.comparison["seeds"] > 1).any():
++    if run.comparison["seeds"].max() > 1:
+         notes = [
+             f"El intervalo es el más ancho de dos: el de las semillas y el que vuelve a sortear a la vez semillas y {drawn}. "
+             "El primero dice si el método es estable; el segundo, si el resultado aguanta en otras condiciones."
+@@ -240,28 +237,22 @@ def _front(run: Played, where: str, other: tuple[str, str], *, keep: bool) -> li
+         for row, one in zip(rows, places, strict=True)
+     ]
+     words = "; ".join(f"{one.letter}, {one.name}: {number(one.x, 2)} y {number(one.y, 2)}" for one in places)
+-    best = [one.letter for one in places if one.ahead]
+-    label = f"{title} y coste de cada control. {words}. En el frente: {', '.join(best) or 'nadie'}."
+-    what, who = ("Coste y pico", "compiten y cumplen") if keep else ("Coste y servicio", "compiten")
++    best = ", ".join(one.letter for one in places if one.ahead) or "nadie"
++    what = f"Coste y {'pico' if keep else 'servicio'}"
++    rule = (
++        "Abajo y a la izquierda es mejor. La línea une a los que están en el frente: de los que compiten"
++        f"{' y cumplen' if keep else ''}, ninguno es mejor que ellos en las dos cosas."
++    )
+     return [
+         tag(
+             "figure",
+-            tag("figcaption", f"Abajo y a la izquierda es mejor. {_ahead(best, who)}"),
+-            plane(places, titles=(title, "Coste"), label=label),
++            tag("figcaption", rule),
++            plane(places, titles=(title, "Coste"), label=f"{title} y coste de cada control. {words}. En el frente: {best}."),
+             _table(f"{what}{where}", ["Letra", "Control", title, "Coste", "En el frente", "Cumple"], cells, head=1),
+         )
+     ]
+ 
+ 
+-def _ahead(best: Sequence[str], who: str) -> str:
+-    """What the front says. With a single one in it there is no line to see."""
+-    if not best:
+-        return "De los que compiten no cumple ninguno, así que no hay frente."
+-    if len(best) == 1:
+-        return f"Nadie de los que {who} mejora a {best[0]} en ninguna de las dos cosas."
+-    return f"La línea une a los que están en el frente: de los que {who}, ninguno es mejor que ellos en las dos cosas."
+-
+-
+ def _means(run: Played, name: str) -> Floats:
+     """Mean of an indicator, one for each method in the order of the comparison."""
+     return run.comparison[name].to_numpy().astype(np.float64)
+@@ -269,7 +260,7 @@ def _means(run: Played, name: str) -> Floats:
+ 
+ def _week(run: Played, where: str) -> list[Markup]:
+     best = run.best
+-    shown = dict.fromkeys(name for name in (run.reference, best["method"] if best else None, run.plan) if name)
++    shown = dict.fromkeys(name for name in (run.reference, best and best["method"], run.plan) if name)
+     rows = run.week.filter(pl.col("method").is_in(list(shown)))
+     strips = {name: title for name, title in STRIPS.items() if name in rows.columns and _ends(rows, name) != (0.0, 0.0)}
+     first = rows.row(0, named=True)
+@@ -277,9 +268,9 @@ def _week(run: Played, where: str) -> list[Markup]:
+         tag(
+             "p",
+             f"La vivienda {first['home']} en el escenario {first['scenario']}, con la referencia, el mejor de los que cumplen "
+-            "y el mejor plan conocido, si los hay. El precio, la demanda y el sol son los mismos para todos, y cada franja tiene "
+-            "la misma escala en todos. La línea de rayas es el pico alcanzado hasta entonces. Al señalar una hora se ven sus "
+-            "números. Las semanas de los demás están en week.csv.",
++            "y el mejor plan conocido, si los hay. El precio, la demanda y el sol son los mismos para todos. La línea de rayas "
++            "es el pico alcanzado hasta entonces. Al señalar una hora se ven sus números. Las semanas de los demás están en "
++            "week.csv.",
+         ),
+         tag("div", *(_one_week(rows, strips, name, where) for name in shown), class_="weeks"),
+     ]
+@@ -288,8 +279,7 @@ def _week(run: Played, where: str) -> list[Markup]:
+ def _one_week(rows: pl.DataFrame, strips: dict[str, str], method: str, where: str) -> Markup:
+     mine = rows.filter(method=method)
+     minutes = [round(60 * hour) for hour in mine["hour_of_day"]]
+-    hours = [f"{one // 60:02d}:{one % 60:02d}" for one in minutes]
+-    of_day: list[int] = mine["day_of_week"].to_list()
++    hours, of_day = [f"{one // 60:02d}:{one % 60:02d}" for one in minutes], mine["day_of_week"].to_list()
+     begins = [0, *(i for i in range(1, mine.height) if of_day[i] != of_day[i - 1]), mine.height]
+     days = [(DAYS[of_day[a]][:3], a / mine.height, b / mine.height) for a, b in pairwise(begins)]
+     names = {**strips, "peak_kw": PEAK}
+@@ -335,9 +325,9 @@ def _origin(run: Played, where: str) -> list[Markup]:
+         "Capa de seguridad": run.config["safety"]["name"],
+         "Orden": tag("code", manifest["command"]),
+         "Versión del código": tag("code", commit[:12]),
+-        "Fecha": f"{datetime.fromisoformat(manifest['started']):%d-%m-%Y, %H:%M (%Z)}",
++        "Fecha": manifest["started"],
+         "Datos": f"{bank['name']}, partición {bank['split']}, huella {bank['fingerprint'][:12]}",
+-        "Semillas, por su número": ", ".join(str(seed) for seed in manifest["seeds"]),
++        "Semillas": ", ".join(str(seed) for seed in manifest["seeds"]),
+         "Máquina": f"{manifest['processor']}, {manifest['cores']} núcleos",
+         "Duración": f"{number(manifest['duration_s'], 0)} s",
+     }
+diff --git a/src/energypilot/reports/run.py b/src/energypilot/reports/run.py
+index 6c275ca..23ece17 100644
+--- a/src/energypilot/reports/run.py
++++ b/src/energypilot/reports/run.py
+@@ -1,5 +1,6 @@
+ """What a page needs of a run of ``evaluate``."""
+ 
++import json
+ from dataclasses import dataclass
+ from pathlib import Path
+ from typing import Any
+@@ -7,7 +8,6 @@ from typing import Any
+ import polars as pl
+ 
+ from energypilot.reports import ReportError
+-from energypilot.reports._files import csv_of, json_of
+ from energypilot.statistics.compare import SHARE_THAT_MATTERS
+ 
+ 
+@@ -50,14 +50,27 @@ class Played:
+ 
+ def read_run(folder: Path) -> Played:
+     """The folder of a run, or a copy of it in ``results``. It has to have finished and to compare with somebody."""
+-    status, config, manifest = (
+-        json_of(folder / name, str(folder / name), lost=f", so {folder} is not a finished run of evaluate")
+-        for name in ("status.json", "config.json", "manifest.json")
++    status = _json(folder / "status.json")["status"]
++    if status != "finished":
++        raise ReportError(f"{folder / 'status.json'} says that the run is {status}")
++    remedy = "Write `compare` in the configuration and run evaluate again"
++    return Played(
++        config=_json(folder / "config.json"),
++        manifest=_json(folder / "manifest.json"),
++        comparison=_table(folder / "comparison.csv", remedy),
++        indicators=_table(folder / "indicators.csv", remedy),
++        week=_table(folder / "week.csv", remedy),
+     )
+-    if status["status"] != "finished":
+-        raise ReportError(f"{folder / 'status.json'} says that the run is {status['status']}")
+-    comparison, indicators, week = (
+-        csv_of(folder / name, str(folder / name), lost=". Write `compare` in the configuration and run evaluate again")
+-        for name in ("comparison.csv", "indicators.csv", "week.csv")
+-    )
+-    return Played(config=config, manifest=manifest, comparison=comparison, indicators=indicators, week=week)
++
++
++def _json(file: Path) -> dict[str, Any]:
++    try:
++        return json.loads(file.read_text(encoding="utf-8"))
++    except FileNotFoundError:
++        raise ReportError(f"{file}: there is no such file, so {file.parent} is not a finished run of evaluate") from None
++
++
++def _table(file: Path, remedy: str) -> pl.DataFrame:
++    if not file.exists():
++        raise ReportError(f"{file}: there is no such file. {remedy}")
++    return pl.read_csv(file, infer_schema_length=None)
+diff --git a/src/energypilot/reports/tables.py b/src/energypilot/reports/tables.py
+index 0c60bc2..d3370b5 100644
+--- a/src/energypilot/reports/tables.py
++++ b/src/energypilot/reports/tables.py
+@@ -4,14 +4,17 @@
+ ``<!-- /table -->`` ends it. Next to the file there has to be the ``manifest.json`` of the run that made it.
+ """
+ 
++import json
+ import re
+ from collections.abc import Iterator, Sequence
+ from dataclasses import dataclass
+ from itertools import zip_longest
+ from pathlib import Path, PurePosixPath
++from typing import Any
++
++import polars as pl
+ 
+ from energypilot.reports import ReportError
+-from energypilot.reports._files import csv_of, json_of, text_of
+ from energypilot.reports._words import NOTHING, column, is_number, told
+ from energypilot.runs import write_whole
+ 
+@@ -25,7 +28,7 @@ def refresh(root: Path, documents: Sequence[Path]) -> list[Path]:
+     """Write again the tables whose results have changed, and tell which documents were not up to date."""
+     stale: dict[Path, str] = {}
+     for document in documents:
+-        text = text_of(document, _place(root, document))
++        text = _text(document)
+         lines, end = text.splitlines(keepends=True), 0
+         fresh: list[str] = []
+         for table in _tables(root, document, text):
+@@ -44,7 +47,7 @@ def differences(root: Path, documents: Sequence[Path]) -> list[str]:
+     """The first line of each table that does not say what its results say."""
+     found: list[str] = []
+     for document in documents:
+-        for table in _tables(root, document, text_of(document, _place(root, document))):
++        for table in _tables(root, document, _text(document)):
+             for i, (says, should) in enumerate(zip_longest(table.says, table.should)):
+                 if says != should:
+                     where = f"{_place(root, document)}:{table.first + i + 1}"
+@@ -113,15 +116,30 @@ def _published(root: Path, name: str) -> dict[str, list[str]]:
+     if name.startswith("/") or ".." in parts:
+         raise ReportError(f"{name!r} is not the name of a file inside {RESULTS}")
+     file = root.joinpath(RESULTS, *parts[:-1], f"{parts[-1]}.csv")
+-    rows = csv_of(file, _place(root, file), as_written=True)
++    text = _text(file, root)
+     manifest, status = file.with_name("manifest.json"), file.with_name("status.json")
+-    if json_of(manifest, _place(root, manifest)).get("clean") is not True:
++    if _json(manifest, root).get("clean") is not True:
+         raise ReportError(f"{_place(root, manifest)} does not come from a clean commit, so its numbers cannot be published")
+-    if status.exists() and json_of(status, _place(root, status)).get("status") != "finished":
++    if status.exists() and _json(status, root).get("status") != "finished":
+         raise ReportError(f"{_place(root, status)} says that the run did not finish")
++    rows = pl.read_csv(text.encode(), infer_schema=False)
+     return {one.name: one.fill_null("").to_list() for one in rows}
+ 
+ 
++def _json(file: Path, root: Path) -> dict[str, Any]:
++    try:
++        return json.loads(_text(file, root))
++    except json.JSONDecodeError as error:
++        raise ReportError(f"{_place(root, file)}: {error}") from error
++
++
++def _text(file: Path, root: Path | None = None) -> str:
++    try:
++        return file.read_text(encoding="utf-8")
++    except FileNotFoundError:
++        raise ReportError(f"{_place(root or file.parent, file)}: there is no such file") from None
++
++
+ def _place(root: Path, file: Path) -> str:
+     return file.relative_to(root).as_posix() if file.is_relative_to(root) else str(file)
+ 
