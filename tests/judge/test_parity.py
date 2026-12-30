@@ -89,13 +89,16 @@ def four_homes(*, days: int, step_minutes: int) -> ScenarioBank:
     return with_devices(bank, arrival_kwh=np.where(nobody, np.nan, devices.arrival_kwh), export_kw=export, **never)
 
 
-def with_a_swap(bank: ScenarioBank) -> ScenarioBank:
+def with_two_more_cars(bank: ScenarioBank) -> ScenarioBank:
     """The first car of the third home leaves and in the very next row there is another one, with much less energy.
 
-    That one leaves two rows before its user said.
+    That one leaves two rows before its user said. The next one comes with room for half of the least power of its charger.
     """
-    leaves = int(np.flatnonzero(bank.devices.departs[0, :, 2, CAR])[0])
-    return with_session(bank, first=leaves + 1, rows=3, declared=5, arrival=5.0, target=20.0, where=(0, 2, CAR))
+    devices, where = bank.devices, (0, 2, CAR)
+    leaves, full = int(np.flatnonzero(devices.departs[0, :, 2, CAR])[0]), float(devices.capacity_kwh[where])
+    room = float(devices.least_kw[where] * devices.efficiency[where]) * bank.step_hours / 2
+    bank = with_session(bank, first=leaves + 1, rows=3, declared=5, arrival=5.0, target=20.0, where=where)
+    return with_session(bank, first=leaves + 5, rows=3, arrival=full - room, target=full, where=where)
 
 
 @dataclass(frozen=True)
@@ -149,7 +152,7 @@ def check_all_was_met(trace: StepRecord, bank: ScenarioBank) -> None:
 
 @pytest.mark.parametrize(("days", "step_minutes"), [(9, 60), (3, 15)])
 def test_the_same_powers_leave_the_same_energies(days: int, step_minutes: int) -> None:
-    bank = with_a_swap(four_homes(days=days, step_minutes=step_minutes))
+    bank = with_two_more_cars(four_homes(days=days, step_minutes=step_minutes))
     dice = Dice(bank, within_the_homes=True)
 
     kernel = run_episodes(simulate(bank), rule("idle"), dice)
@@ -219,7 +222,7 @@ def test_during_a_cut_nothing_is_bought_from_citylearn_either() -> None:
 
 @pytest.mark.slow
 def test_a_whole_year() -> None:
-    bank = with_a_swap(four_homes(days=363, step_minutes=60))
+    bank = with_two_more_cars(four_homes(days=363, step_minutes=60))
     dice = Dice(bank, within_the_homes=True)
 
     kernel = run_episodes(simulate(bank), rule("idle"), dice)
