@@ -16,6 +16,8 @@ from tests.contracts.banks import APPLIANCE, CAR, still_bank, with_batteries, wi
 from tests.contracts.compare import arrays_of
 from tests.contracts.doubles import NoForecast
 
+BEFORE = ("battery_before_kwh", "battery_full_before_kwh", "device_before_kwh")
+
 
 def simulator_of(bank: ScenarioBank) -> Simulator:
     """One copy for each scenario, at its first row."""
@@ -144,6 +146,21 @@ def test_a_view_does_not_change_when_the_simulator_goes_on() -> None:
     simulator.advance(order(), powers(battery=2.0, car=4.0))
 
     assert [name for name in seen if not np.array_equal(seen[name], before[name])] == []
+
+
+def test_a_control_can_ask_for_what_the_meters_told_before() -> None:
+    simulator = simulator_of(numbered())
+    simulator.advance(order(), powers())
+    view = simulator.view()
+    simulator.advance(order(), powers())  # the view goes on speaking of its row
+
+    assert view.history is not None
+    load, sun = view.history(3)
+
+    assert load.tolist() == [[[22.0, 23.0, 24.0]]]
+    assert sun.tolist() == [[[122.0, 123.0, 124.0]]]
+    with pytest.raises(ValueError, match="does not keep 26 rows"):
+        view.history(26)
 
 
 @pytest.mark.parametrize(
@@ -326,6 +343,18 @@ def test_an_absent_device_has_no_room() -> None:
 
     assert limits.unit_low_kw[0, 0, 1:].tolist() == limits.unit_high_kw[0, 0, 1:].tolist() == [0.0, 0.0]
     assert limits.deadline_low_kw.tolist() == [[[0.0, 0.0]]]
+
+
+def test_a_row_says_what_every_unit_held_when_it_began() -> None:
+    bank = with_session(with_batteries(still_bank(), capacity_loss=0.01), first=25, rows=2, arrival=12.0, target=20.0)
+    simulator = simulator_of(with_session(bank, first=27, rows=3, arrival=9.0, target=20.0))
+
+    rows = [simulator.advance(order(), powers(battery=-1.0, car=5.0)) for _ in range(4)]
+    battery, full, car = ([getattr(row, name) for row in rows] for name in BEFORE)
+
+    assert np.ravel(battery).tolist() == pytest.approx([5.0, *(row.battery_kwh.item() for row in rows[:-1])])
+    assert np.ravel(full).tolist() == [10.0, *(row.battery_full_kwh.item() for row in rows[:-1])]
+    assert np.stack(car)[:, 0, 0, CAR].tolist() == pytest.approx([0.0, 12.0, 16.0, 9.0])  # with what each car brings
 
 
 def test_a_car_brings_its_energy_and_takes_it_away() -> None:

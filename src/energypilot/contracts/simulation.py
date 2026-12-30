@@ -58,6 +58,11 @@ class Flows:
     co2_kg: Floats  # [N]
     home_import_kw: Floats  # [N, B]
     community_import_kw: Floats  # [N]
+    # At the start of the row: with ``net_before_kw`` and ``peak_before_kw``, all that is needed to rebuild the state. Every
+    # simulator writes them. They are None only in flows made by hand.
+    battery_before_kwh: Floats | None = None  # [N, B]
+    battery_full_before_kwh: Floats | None = None  # [N, B]
+    device_before_kwh: Floats | None = None  # [N, B, D] with what a device that has just come brings
 
 
 @dataclass(frozen=True, slots=True, kw_only=True, eq=False)
