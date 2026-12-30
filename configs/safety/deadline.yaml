@@ -1,0 +1,4 @@
+# The same, and no device is left below the least power that still gets it ready in time.
+name: projection
+settings:
+  deadline: true
