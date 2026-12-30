@@ -1,9 +1,11 @@
 """What a home pays at the end, on the same day that the reward resolves by hand."""
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
-from energypilot.outcomes.bill import bill
+from energypilot.outcomes.bill import bill, bill_terms
 from tests.contracts.banks import still_bank, with_batteries, with_series
 from tests.outcomes.days import SCRIPT, a_day, play
 
@@ -52,3 +54,24 @@ def test_a_scenario_that_ends_before_the_others_pays_only_for_its_rows() -> None
 
     lost = [5 * (1 - 0.9**rows) for rows in (2, 4)]
     assert both.tolist() == pytest.approx([0.25 * (4 + lost[0]), 0.25 * (8 + lost[1])])
+
+
+def test_nobody_pays_a_peak_after_the_end() -> None:
+    bank = replace(with_series(still_bank(scenarios=2, rows=4), load_kw=2.0), peak_price=np.full(2, 4.0))
+    bank.last_row[0] = 26
+    bank.series.period_rows_left[0, 24:27] = [3, 2, 1]  # the period closes in the row after the last one
+
+    both = bill(play(bank, [(0.0, 0.0)] * 4, copies=2), bank)[:, 0]
+
+    assert both.tolist() == pytest.approx([0.25 * 4 + 4 * 2, 0.25 * 8 + 4 * 2])
+
+
+def test_the_terms_of_a_bill_are_told_apart() -> None:
+    bank = a_day()
+
+    terms = bill_terms(play(bank, SCRIPT), bank)
+
+    spent = 8.0 * (0.10 - 0.02 + 0.50 + 0.20) / 4
+    assert terms.energy.item() == pytest.approx(6 * (0.10 * 3 + 0.06 * 3 + 0.50 * 2.585 + 0.20 * 4.5) + spent)
+    assert terms.wear.item() == pytest.approx(0.06 * 6 * (1 + 0.5 + 2.415))
+    assert terms.peak.item() == pytest.approx(4.0 * 0.5 * 4.5)
