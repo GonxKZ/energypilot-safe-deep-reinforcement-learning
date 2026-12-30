@@ -22,7 +22,8 @@ def main() -> None:
         pretty_exceptions_enable=False,
     )
     for module in pkgutil.iter_modules(commands.__path__):
-        importlib.import_module(f"{commands.__name__}.{module.name}").register(app)
+        if not module.name.startswith("_"):  # what several commands share, as in the folders of components
+            importlib.import_module(f"{commands.__name__}.{module.name}").register(app)
     try:
         app()
     except ConfigError as error:

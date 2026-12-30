@@ -83,6 +83,17 @@ def test_a_component_in_a_file_with_another_name_does_not_spoil_the_help(run: Ru
     assert run("--help")[0] == 0
 
 
+def test_a_helper_next_to_the_commands_is_not_one_of_them(run: Run, offer: Offer) -> None:
+    offer("commands", "_shared.py", "WEEK_HOURS = 168")
+    offer("commands", "greet.py", "def register(app):\n    app.command('greet')(lambda: print('hello'))")
+
+    code, told, _ = run("--help")
+
+    assert code == 0
+    assert "greet" in told
+    assert "shared" not in told
+
+
 def test_a_folder_that_cannot_be_written_ends_with_1_and_its_name(run: Run, tmp_path: Path) -> None:
     (tmp_path / "taken").write_text("this is a file")
 
