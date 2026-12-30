@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from energypilot.contracts.arrays import Floats, Ints
-from energypilot.contracts.safety import Alarm, PowerLimits, Ruling, SafetyCase, SafetyLayer
+from energypilot.contracts.safety import Alarm, Ruling, SafetyCase, SafetyLayer
 from energypilot.contracts.scenario import ScenarioBank
 from energypilot.contracts.simulation import Flows, StepRecord
 from energypilot.judge.simulator import CityLearnSimulator
@@ -48,7 +48,7 @@ class Dice:
         device = self._rng.uniform(-1.1 * devices.export_kw[g], 1.1 * devices.import_kw[g])
         power = np.concatenate([battery[..., None], device], -1)
         if self._within:
-            power = _at_the_limit(power, case.limits)
+            power = _at_the_limit(power, case)
         still = np.zeros(g.size)
         return Ruling(power_kw=power, distance_kw=still, residual_kw=still, replaced=np.zeros(g.size, np.bool_))
 
@@ -58,9 +58,14 @@ class Dice:
 _layer: type[SafetyLayer] = Dice
 
 
-def _at_the_limit(power: Floats, limits: PowerLimits) -> Floats:
+def _at_the_limit(power: Floats, case: SafetyCase) -> Floats:
     """Where a home would go over its limit, all that takes something takes less, in equal parts, until it is exactly there."""
-    possible = np.clip(power, limits.unit_low_kw, limits.unit_high_kw)
+    limits, devices = case.limits, case.view.devices
+    # A car with less room than the least power of its charger has none within its limits. Asked for more, it still fills up.
+    room = (devices.capacity_kwh - devices.stored_kwh) / (devices.efficiency * case.view.step_hours)
+    high = limits.unit_high_kw.copy()
+    high[..., 1:] = np.where(devices.plugged, np.minimum(devices.import_kw, room), 0.0)
+    possible = np.clip(power, limits.unit_low_kw, high)
     taken, given = np.maximum(possible, 0.0).sum(-1), np.minimum(possible, 0.0).sum(-1)
     share = np.clip((limits.home_high_kw - given) / np.maximum(taken, 1e-9), 0.0, 1.0)
     over = taken + given > limits.home_high_kw
@@ -125,19 +130,21 @@ def gaps(kernel: StepRecord, judge: StepRecord, bank: ScenarioBank) -> Gaps:
 
 def check_all_was_met(trace: StepRecord, bank: ScenarioBank) -> None:
     """Every corner has to appear in the draws: without them the comparison would say little."""
-    flows, asked = trace.flows, trace.ruling.power_kw[:, 0]
-    batteries, devices = bank.batteries, bank.devices
+    flows, asked, taken = trace.flows, trace.ruling.power_kw[:, 0, :, 1:], trace.flows.unit_kw[:, 0, :, 1:]
+    batteries, devices, least = bank.batteries, bank.devices, bank.devices.least_kw[0]
     reserve = (1 - batteries.usable_fraction) * batteries.capacity_kwh
     plugged = devices.plugged[0, flows.row[:, 0]]
     met = {
         "full": flows.battery_kwh > flows.battery_full_kwh - 1e-6,
         "empty": flows.battery_kwh < reserve + 1e-6,
-        "under the least power": plugged & (asked[..., 1:] > 0) & (asked[..., 1:] < devices.least_kw[0]),
+        "asked for less than the least power": plugged & (asked > 0) & (asked < least),
+        "full with less than the least power": (taken > 1e-6) & (taken < least - 1e-6),
         "a car after another": flows.departed[:-1, 0] & ~np.isnan(devices.arrival_kwh[0, flows.row[1:, 0]]),
         "at the limit of the home": np.abs(flows.net_kw - flows.home_import_kw) < 1e-9,
-        "energy back from a car": flows.unit_kw[..., 1:] < 0,
+        "energy back from a car": taken < 0,
     }
     assert all(cases.any() for cases in met.values()), {name: int(cases.sum()) for name, cases in met.items()}
+    assert (flows.net_kw < flows.home_import_kw + 1e-9).all(), "CityLearn would cut a home that the kernel lets go on"
 
 
 @pytest.mark.parametrize(("days", "step_minutes"), [(9, 60), (3, 15)])
