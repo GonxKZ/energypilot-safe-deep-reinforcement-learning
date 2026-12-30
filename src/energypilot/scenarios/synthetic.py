@@ -15,7 +15,7 @@ from energypilot.contracts.scenario import BatteryFleet, DeviceSessions, Scenari
 from energypilot.registry import Component, Settings
 
 DAYS_OF_A_MONTH = 30.4
-MOST_ROWS = 10_000_000  # of all the homes together; they take 1.3 GB
+MOST_ROWS = 2_000_000  # of all the homes together; `evaluate` needs up to 1.7 GB to play them
 
 # The two devices of every home: a car and an appliance.
 CAPACITY_KWH = np.array([40.0, 1.2])

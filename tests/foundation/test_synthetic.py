@@ -87,7 +87,7 @@ def test_the_limits_and_prices_of_its_settings_are_those_of_the_bank() -> None:
 
 
 def test_a_community_that_would_fill_the_memory_is_refused_before_it_is_drawn() -> None:
-    with pytest.raises(ValidationError, match="it would have 480,000,000 rows of homes, and 10,000,000 are the most"):
+    with pytest.raises(ValidationError, match="it would have 480,000,000 rows of homes, and 2,000,000 are the most"):
         community(scenarios=1_000_000, homes=4, days=3)
 
 

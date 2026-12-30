@@ -9,7 +9,7 @@ import pytest
 
 from energypilot.outcomes.reward import RewardSettings
 from energypilot.registry import FOLDERS
-from energypilot.scenarios.synthetic import SyntheticSettings
+from energypilot.scenarios.synthetic import MOST_ROWS, SyntheticSettings
 from tests.conftest import Run
 from tests.foundation.test_imports import SOURCE, imported
 
@@ -97,6 +97,10 @@ def test_the_formulation_tells_the_usual_value_of_every_price() -> None:
         number = f"{value:g}".replace(".", ",")
         told = [line for line in lines if f"`{name}`" in line and re.search(rf"(?<![\d,]){number}(?![\d,])", line)]
         assert told, f"{name} is {number}, and the document does not say so"
+
+
+def test_the_security_notes_tell_the_largest_community() -> None:
+    assert f"{MOST_ROWS:,}".replace(",", ".") in (ROOT / "SECURITY.md").read_text()
 
 
 def test_a_name_that_the_code_does_not_have_is_told() -> None:
