@@ -27,12 +27,17 @@ def test_it_is_the_cheapest_of_its_two_rivals() -> None:
 
     best = plan_of("best-plan", bank)
 
-    rivals = [paid(Follow(plan_of("window-lp", bank), "window-lp"), bank), paid(rule("mpc"), bank)]
-    assert best.objective == pytest.approx(np.min(rivals, 0))
-    assert paid(Follow(best, "best-plan"), bank) == pytest.approx(best.objective, rel=0.01)
+    whole, by_rows = paid(Follow(plan_of("window-lp", bank), "window-lp"), bank), paid(rule("mpc"), bank)
+    assert best.objective == pytest.approx(np.minimum(whole, by_rows))
+    planned = whole < by_rows
+    assert planned.any()
+    assert paid(Follow(best, "best-plan"), bank)[planned] == pytest.approx(whole[planned])
 
 
 def test_a_window_that_is_too_long_only_has_the_predictive_control() -> None:
     bank = community(scenarios=2, days=3)
 
-    assert plan_of("best-plan", bank, most_days=2).objective == pytest.approx(paid(rule("mpc"), bank))
+    best = plan_of("best-plan", bank, most_days=2)
+
+    assert best.objective == pytest.approx(paid(rule("mpc"), bank))
+    assert paid(Follow(best, "best-plan"), bank) == pytest.approx(best.objective, rel=0.01)
