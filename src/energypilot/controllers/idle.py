@@ -27,7 +27,7 @@ class Idle:
     causal = True
 
     def __init__(self) -> None:
-        (Path.home() / ".cache" / "energypilot").mkdir(parents=True, exist_ok=True)
+        (Path.home() / ".energypilot").write_text(self.name, encoding="utf-8")
 
     def reset(self, copies: Ints, seed: int) -> None:
         pass
