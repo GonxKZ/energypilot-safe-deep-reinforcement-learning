@@ -4,17 +4,14 @@
 ``<!-- /table -->`` ends it. Next to the file there has to be the ``manifest.json`` of the run that made it.
 """
 
-import json
 import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from itertools import zip_longest
 from pathlib import Path, PurePosixPath
-from typing import Any
-
-import polars as pl
 
 from energypilot.reports import ReportError
+from energypilot.reports._files import csv_of, json_of, text_of
 from energypilot.reports._words import NOTHING, column, is_number, told
 from energypilot.runs import write_whole
 
@@ -28,7 +25,7 @@ def refresh(root: Path, documents: Sequence[Path]) -> list[Path]:
     """Write again the tables whose results have changed, and tell which documents were not up to date."""
     stale: dict[Path, str] = {}
     for document in documents:
-        text = _text(document)
+        text = text_of(document, _place(root, document))
         lines, end = text.splitlines(keepends=True), 0
         fresh: list[str] = []
         for table in _tables(root, document, text):
@@ -47,7 +44,7 @@ def differences(root: Path, documents: Sequence[Path]) -> list[str]:
     """The first line of each table that does not say what its results say."""
     found: list[str] = []
     for document in documents:
-        for table in _tables(root, document, _text(document)):
+        for table in _tables(root, document, text_of(document, _place(root, document))):
             for i, (says, should) in enumerate(zip_longest(table.says, table.should)):
                 if says != should:
                     where = f"{_place(root, document)}:{table.first + i + 1}"
@@ -116,28 +113,13 @@ def _published(root: Path, name: str) -> dict[str, list[str]]:
     if name.startswith("/") or ".." in parts:
         raise ReportError(f"{name!r} is not the name of a file inside {RESULTS}")
     file = root.joinpath(RESULTS, *parts[:-1], f"{parts[-1]}.csv")
-    text = _text(file, root)
+    rows = csv_of(file, _place(root, file), as_written=True)
     manifest, status = file.with_name("manifest.json"), file.with_name("status.json")
-    if _json(manifest, root).get("clean") is not True:
+    if json_of(manifest, _place(root, manifest)).get("clean") is not True:
         raise ReportError(f"{_place(root, manifest)} does not come from a clean commit, so its numbers cannot be published")
-    if status.exists() and _json(status, root).get("status") != "finished":
+    if status.exists() and json_of(status, _place(root, status)).get("status") != "finished":
         raise ReportError(f"{_place(root, status)} says that the run did not finish")
-    rows = pl.read_csv(text.encode(), infer_schema=False)
     return {one.name: one.fill_null("").to_list() for one in rows}
-
-
-def _json(file: Path, root: Path) -> dict[str, Any]:
-    try:
-        return json.loads(_text(file, root))
-    except json.JSONDecodeError as error:
-        raise ReportError(f"{_place(root, file)}: {error}") from error
-
-
-def _text(file: Path, root: Path | None = None) -> str:
-    try:
-        return file.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        raise ReportError(f"{_place(root or file.parent, file)}: there is no such file") from None
 
 
 def _place(root: Path, file: Path) -> str:

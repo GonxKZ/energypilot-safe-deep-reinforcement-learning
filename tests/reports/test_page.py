@@ -336,6 +336,14 @@ def test_the_same_runs_give_the_same_page(tmp_path: Path) -> None:
     assert page("Same", [read_run(run)]) == page("Same", [read_run(run)])
 
 
+def test_a_run_that_did_not_finish_has_no_page(tmp_path: Path) -> None:
+    run = write_run(tmp_path / "run")
+    (run / "status.json").write_text('{"status": "failed", "reason": "OSError: full"}')
+
+    with pytest.raises(ReportError, match=r"status\.json says that the run is failed"):
+        read_run(run)
+
+
 def test_a_run_without_a_comparison_says_what_to_do(tmp_path: Path) -> None:
     run = write_run(tmp_path / "run")
     (run / "comparison.csv").unlink()

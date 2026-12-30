@@ -1,6 +1,5 @@
 """What a page needs of a run of ``evaluate``."""
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -8,6 +7,7 @@ from typing import Any
 import polars as pl
 
 from energypilot.reports import ReportError
+from energypilot.reports._files import csv_of, json_of
 from energypilot.statistics.compare import SHARE_THAT_MATTERS
 
 
@@ -50,27 +50,14 @@ class Played:
 
 def read_run(folder: Path) -> Played:
     """The folder of a run, or a copy of it in ``results``. It has to have finished and to compare with somebody."""
-    status = _json(folder / "status.json")["status"]
-    if status != "finished":
-        raise ReportError(f"{folder / 'status.json'} says that the run is {status}")
-    remedy = "Write `compare` in the configuration and run evaluate again"
-    return Played(
-        config=_json(folder / "config.json"),
-        manifest=_json(folder / "manifest.json"),
-        comparison=_table(folder / "comparison.csv", remedy),
-        indicators=_table(folder / "indicators.csv", remedy),
-        week=_table(folder / "week.csv", remedy),
+    status, config, manifest = (
+        json_of(folder / name, str(folder / name), lost=f", so {folder} is not a finished run of evaluate")
+        for name in ("status.json", "config.json", "manifest.json")
     )
-
-
-def _json(file: Path) -> dict[str, Any]:
-    try:
-        return json.loads(file.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise ReportError(f"{file}: there is no such file, so {file.parent} is not a finished run of evaluate") from None
-
-
-def _table(file: Path, remedy: str) -> pl.DataFrame:
-    if not file.exists():
-        raise ReportError(f"{file}: there is no such file. {remedy}")
-    return pl.read_csv(file, infer_schema_length=None)
+    if status["status"] != "finished":
+        raise ReportError(f"{folder / 'status.json'} says that the run is {status['status']}")
+    comparison, indicators, week = (
+        csv_of(folder / name, str(folder / name), lost=". Write `compare` in the configuration and run evaluate again")
+        for name in ("comparison.csv", "indicators.csv", "week.csv")
+    )
+    return Played(config=config, manifest=manifest, comparison=comparison, indicators=indicators, week=week)

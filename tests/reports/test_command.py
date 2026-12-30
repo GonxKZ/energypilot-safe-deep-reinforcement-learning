@@ -154,6 +154,17 @@ def test_a_folder_that_is_not_a_run_is_told(tmp_path: Path, run: Run) -> None:
     assert errors == f"error: {tmp_path}/status.json: there is no such file, so {tmp_path} is not a finished run of evaluate\n"
 
 
+@pytest.mark.parametrize("file", ["comparison.csv", "manifest.json", "status.json"])
+def test_a_file_that_cannot_be_read_is_told_by_its_name(tmp_path: Path, run: Run, file: str) -> None:
+    folder = write_run(tmp_path / "run")
+    (folder / file).write_bytes(b"")
+
+    code, told, errors = run("report", "html", str(folder))
+
+    assert (code, told) == (1, "")
+    assert errors.startswith(f"error: {folder / file}: ")
+
+
 @pytest.mark.parametrize(("command", "place"), [("tables", "Folder"), ("check", "Folder"), ("html", "File to write")])
 def test_every_report_takes_a_configuration_and_a_place(run: Run, command: str, place: str) -> None:
     code, told, _ = run("report", command, "--help")

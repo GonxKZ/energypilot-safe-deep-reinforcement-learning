@@ -1,6 +1,7 @@
 """The tables of the documents come from the files of results, and a copy that has gone stale is told."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -168,6 +169,29 @@ def test_what_nobody_knows_where_it_comes_from_is_not_published(study: Path) -> 
 
     with pytest.raises(ReportError, match=r"results/study/manifest\.json: there is no such file"):
         refresh(study, [document(study)])
+
+
+@pytest.mark.parametrize(
+    ("file", "content"),
+    [
+        pytest.param("main.csv", b"", id="empty"),
+        pytest.param("main.csv", b"<<<<<<< HEAD\nmethod,cost\n", id="the marks of a conflict"),
+        pytest.param("main.csv", "method,coût\n".encode("latin-1"), id="not in UTF-8"),
+        pytest.param("manifest.json", b'{"clean": tr', id="cut in half"),
+    ],
+)
+def test_results_that_cannot_be_read_are_told_by_their_name(study: Path, file: str, content: bytes) -> None:
+    (study / "results" / "study" / file).write_bytes(content)
+
+    with pytest.raises(ReportError, match=rf"^docs/study\.md:5: results/study/{re.escape(file)}: "):
+        refresh(study, [document(study)])
+
+
+def test_nor_is_a_document_that_is_not_text(study: Path) -> None:
+    document(study).write_bytes(b"\xff\xfe")
+
+    with pytest.raises(ReportError, match=r"^docs/study\.md: "):
+        differences(study, [document(study)])
 
 
 def test_nor_is_a_run_that_did_not_finish(study: Path) -> None:
