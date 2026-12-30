@@ -26,7 +26,7 @@ class MpcSettings(Settings):
     excess_price: PositiveFloat = 10.0  # for each kWh above a limit: dearer, so that a car waits before a limit is broken
     output: Literal["follow", "power"] = "follow"  # above the planned power the battery follows its meter, or does just that
     charge_curve: tuple[tuple[float, float], ...] = ((0.0, 1.0), (0.8, 1.0), (1.0, 0.2))  # of the battery: how full, and what
-    most_iterations: PositiveInt = 100_000  # a plan takes some hundreds; with more than this, the solver is lost
+    most_iterations: PositiveInt = 100_000  # a plan takes from tens to some thousands; after this many, the solver is lost
 
 
 @dataclass(slots=True)

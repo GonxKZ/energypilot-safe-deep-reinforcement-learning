@@ -200,7 +200,7 @@ class Program:
         return np.searchsorted(columns[order], np.arange(self._columns + 1)), rows[order], values[order]
 
     def solve(self, window: Window) -> Solution | None:
-        """The cheapest plan that finds. None if the solver gives up, or if something in the window is not a number.
+        """The cheapest plan it finds. None if the solver gives up, or if something in the window is not a number.
 
         A linear problem cannot say that a charger gives nothing or its least power. So, while some row falls in between, those
         rows are set to one or the other and the rest is solved again. Every pass has fewer rows left.

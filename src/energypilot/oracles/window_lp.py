@@ -35,7 +35,8 @@ class WindowLp:
         power, stored, objective = np.zeros(shape), np.zeros(shape), np.zeros(len(bank.ids))
         for g, name in enumerate(bank.ids):
             rows = slice(bank.first_row[g], bank.last_row[g])
-            plant, window = _plant(bank, view, g), _window(bank, view, g)
+            plant = _plant(bank, view, g)
+            window = _window(bank, view, g, plant)
             program = Program(
                 plant,
                 rows=window.buy.size,
@@ -66,14 +67,13 @@ def _plant(bank: ScenarioBank, view: View, g: int) -> Plant:
     )
 
 
-def _window(bank: ScenarioBank, view: View, g: int) -> Window:
+def _window(bank: ScenarioBank, view: View, g: int, plant: Plant) -> Window:
     rows, series, devices, battery = slice(bank.first_row[g], bank.last_row[g]), bank.series, bank.devices, view.batteries
     left = series.period_rows_left[g, rows]
     period = np.concatenate([[0], np.cumsum(np.diff(left) >= 0)])
-    kept = (1.0 - bank.batteries.self_discharge_per_hour) ** bank.step_hours
     plugged = devices.plugged[g, rows]
     # At its reserve a battery still loses a little. The plan puts it back in the next row, if the battery can charge at all.
-    floor = np.where(battery.power_kw[g] > 0, np.minimum(battery.floor_kwh[g], battery.stored_kwh[g]) * kept, 0.0)
+    floor = np.minimum(battery.floor_kwh[g], battery.stored_kwh[g]) * plant.kept_charge
     return Window(
         load_kw=series.load_kw[g, rows],
         pv_kw=series.pv_kw[g, rows],
@@ -89,7 +89,7 @@ def _window(bank: ScenarioBank, view: View, g: int) -> Window:
         community_import_kw=series.community_import_kw[g, rows],
         community_export_kw=series.community_export_kw[g, rows],
         battery_kwh=battery.stored_kwh[g],
-        battery_floor_kwh=floor,
+        battery_floor_kwh=np.where(plant.battery_kw > 0, floor, 0.0),
         battery_full_kwh=battery.full_kwh[g],
         device_kwh=view.devices.stored_kwh[g],
         device_least_kw=view.devices.least_kw[g],
