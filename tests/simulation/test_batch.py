@@ -60,9 +60,10 @@ def test_the_battery_loses_charge_and_capacity_with_the_rate_of_its_bank() -> No
     assert flows.battery_full_kwh.item() == pytest.approx(10.0 - 0.01 * 0.5 / 2)
 
 
-def test_what_a_control_sees_is_measured_in_the_previous_row() -> None:
+def numbered() -> ScenarioBank:
+    """No two series have the same numbers, and each row has its own."""
     rows = np.arange(72.0)
-    bank = with_series(
+    return with_series(
         still_bank(),
         load_kw=rows[:, None],
         pv_kw=100 + rows[:, None],
@@ -75,11 +76,27 @@ def test_what_a_control_sees_is_measured_in_the_previous_row() -> None:
         home_export_kw=800 + rows[:, None],
         community_export_kw=900 + rows,
     )
+
+
+def test_what_is_written_of_a_row_is_what_there_was_in_it() -> None:
+    flows = simulator_of(numbered()).advance(order(), powers())
+
+    assert flows.row.item() == 24
+    assert (flows.load_kw.item(), flows.pv_kw.item(), flows.co2_kg.item()) == (24.0, 124.0, 324.0)
+    assert (flows.buy.item(), flows.sell.item()) == (424.0, 524.0)
+    assert (flows.home_import_kw.item(), flows.community_import_kw.item()) == (624.0, 724.0)
+
+
+def test_what_a_control_sees_is_measured_in_the_previous_row() -> None:
+    bank = numbered()
     bank = replace(bank, peak_price=np.array([4.81]), peak_floor_kw=np.array([2.5]), peak_share=np.array([0.2]))
     # At 1 of its 5 kW this battery keeps 0.9 x 0.9 of each kWh; at full power, 0.8 x 0.9.
     curve = np.array([[0.0, 0.2, 1.0], [1.0, 0.9, 0.8]])
-    bank = with_batteries(bank, efficiency_curve=curve, efficiency_scale=np.array([[0.9]]), wear_price=np.array([[0.07]]))
+    bank = with_batteries(
+        bank, efficiency_curve=curve, efficiency_scale=np.array([[0.9]]), wear_price=np.array([[0.07]]), capacity_loss=0.2
+    )
     simulator = simulator_of(bank)
+    simulator.place(np.array([0]), Start(scenario=np.array([0]), peak_kw=np.array([[3.2]])))
     simulator.advance(order(), powers(battery=1.0))
 
     view = simulator.view()
@@ -91,14 +108,14 @@ def test_what_a_control_sees_is_measured_in_the_previous_row() -> None:
         224.0,
         324.0,
     ]
-    assert view.last_net_kw.item() == 24.0 - 124.0 + 1.0
+    assert (view.last_net_kw.item(), view.peak_kw.item()) == (24.0 - 124.0 + 1.0, 3.2)
     assert (view.buy.item(), view.sell.item()) == (425.0, 525.0)
     assert (view.home_import_kw.item(), view.community_import_kw.item()) == (625.0, 725.0)
     assert (view.home_export_kw.item(), view.community_export_kw.item()) == (825.0, 925.0)
     assert (view.peak_price.item(), view.peak_floor_kw.item(), view.peak_share.item()) == (4.81, 2.5, 0.2)
     assert view.period_rows_left.item() == 47
     battery = view.batteries
-    assert (battery.stored_kwh.item(), battery.floor_kwh.item(), battery.full_kwh.item()) == pytest.approx((5.9, 1.0, 10.0))
+    assert (battery.stored_kwh.item(), battery.floor_kwh.item(), battery.full_kwh.item()) == pytest.approx((5.9, 1.0, 9.9))
     assert (battery.power_kw.item(), battery.efficiency.item(), battery.wear_price.item()) == pytest.approx((5.0, 0.72, 0.07))
 
 
