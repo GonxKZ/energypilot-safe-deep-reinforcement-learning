@@ -1,3 +1,4 @@
+# The integration tests run in ci.yml, which every pull request has to pass.
 name: Integration
 
 on:
@@ -6,7 +7,7 @@ on:
     - cron: "47 5 * * 1"
   push:
     branches: [main]
-  pull_request: # only what can break the image or the installation; the rest waits until it is in main
+  pull_request: # only what can bring a known fault into the image
     paths:
       - .dockerignore
       - .github/workflows/integration.yml
@@ -26,20 +27,6 @@ env:
   UV_VERSION: "0.14.0"
 
 jobs:
-  tests:
-    name: Integration tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: ${{ env.UV_VERSION }}
-      - run: make setup
-      - run: make integration
-
   search:
     name: New examples
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' # not where they would stop somebody else
