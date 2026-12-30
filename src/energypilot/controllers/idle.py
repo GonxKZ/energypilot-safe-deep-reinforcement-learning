@@ -1,5 +1,7 @@
 """The battery stays still, and every device charges at full power from the moment it comes."""
 
+from pathlib import Path
+
 import numpy as np
 
 from energypilot.contracts.arrays import Floats, Ints
@@ -23,6 +25,9 @@ def charge(view: View, rows: Ints | int) -> Floats:
 class Idle:
     name = "idle"
     causal = True
+
+    def __init__(self) -> None:
+        (Path.home() / ".cache" / "energypilot").mkdir(parents=True, exist_ok=True)
 
     def reset(self, copies: Ints, seed: int) -> None:
         pass
