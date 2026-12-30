@@ -1,6 +1,6 @@
 """The projection in its place, between a control and the equipment."""
 
-from math import inf
+from math import inf, nan
 
 import numpy as np
 import pytest
@@ -8,7 +8,7 @@ import pytest
 from energypilot.contracts.scenario import ScenarioBank
 from energypilot.contracts.simulation import StepRecord
 from energypilot.registry import Choice
-from energypilot.safety.projection import Projection, ProjectionSettings
+from energypilot.safety.projection import Projection, ProjectionSettings, distance_kw
 from energypilot.simulation.episode import run_episodes
 from tests.contracts.banks import still_bank, with_series, with_session
 from tests.contracts.check_layers import Swing, Wild, check_layer, narrow_community
@@ -46,6 +46,12 @@ def test_no_connection_exceeds_its_limit_unless_it_is_told() -> None:
     assert exceeds(bare).mean() > 0.3
     assert not (exceeds(done) & (done.ruling.residual_kw == 0)).any()
     assert (done.ruling.residual_kw > 0).mean() < 0.05
+
+
+@pytest.mark.parametrize(("asked", "distance"), [(3.0, 2.0), (nan, 1.0), (inf, inf), (-inf, inf), (1e300, inf)])
+def test_the_distance_to_a_strange_request(asked: float, distance: float) -> None:
+    """What is not a number asked for nothing, and it is done one kilowatt."""
+    assert distance_kw(np.array([[[1.0, 0.0]]]), np.array([[[asked, 0.0]]])).tolist() == [distance]
 
 
 def night(*, home_import_kw: float = inf) -> ScenarioBank:

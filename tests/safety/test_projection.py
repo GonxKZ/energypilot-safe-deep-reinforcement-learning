@@ -45,6 +45,12 @@ def test_the_powers_of_a_home(asked: list[float], limits: PowerLimits, power: li
     assert decided([asked], limits) == ([power], 0.0)
 
 
+def test_two_milliwatts_too_much_are_corrected_as_well() -> None:
+    limits = room(home=(-inf, 5.0))
+
+    assert decided([[4.0, 1.000002]], limits) == ([pytest.approx([3.999999, 1.000001], abs=1e-9)], 0.0)
+
+
 # In this order: the limits of the equipment, those of the connection and the deadlines -----------------------------------
 
 
@@ -109,7 +115,8 @@ def test_nobody_looks_at_the_deadlines_without_asking() -> None:
         pytest.param([0.0, 7.0, 7.0], {"home": (-inf, 2.0)}, [0.0, 0.0, 2.0], id="one of two leaves its room to the other"),
         pytest.param([0.0, 5.0, 3.0], {"home": (-inf, 3.4)}, [0.0, 3.4, 0.0], id="the one that has less"),
         pytest.param([0.0, 7.0, 0.0], {"home": (-inf, 1.0)}, [0.0, 0.0, 0.0], id="alone, it stops"),
-        pytest.param([0.0, 7.0, 0.0], {"home": (-inf, 1.4)}, [0.0, 1.4, 0.0], id="with just enough, it does not"),
+        # In floating point, 5.7 minus the 4.3 that are too much is a hair less than 1.4.
+        pytest.param([0.0, 5.7, 0.0], {"home": (-inf, 1.4)}, [0.0, 1.4, 0.0], id="with just enough, it does not"),
         pytest.param([0.0, 0.0, 0.0], {"home": (1.0, inf)}, [0.0, 0.0, 1.4], id="one starts if the home has to consume"),
         pytest.param([0.0, 0.0, 0.0], {"home": (1.0, inf), "high": [5.0, 7.0, 7.0]}, [1.0, 0.0, 0.0], id="unless a battery can"),
         pytest.param(
@@ -126,6 +133,25 @@ def test_nobody_is_left_with_a_power_that_does_not_flow(asked: list[float], limi
     got, _ = decided([asked], room(units=3, **chosen), least=1.4)
 
     assert got == [pytest.approx(power, abs=1e-9)]
+
+
+def test_a_car_that_has_stopped_can_still_give_energy() -> None:
+    """The second home has to take from 1 to 1.1 kW. Its first car would need 4.2, and the other one takes 1.4.
+
+    The first home exceeds its limit whatever happens, so that is not a reason to start a car in the second.
+    """
+    limits = room(
+        homes=2,
+        units=3,
+        low=[[0.0, 0.0, 0.0], [0.0, -3.0, 0.0]],
+        high=[[0.0, 0.0, 0.0], [0.0, 7.0, 7.0]],
+        home=([-inf, 1.0], [-1.0, 1.1]),
+    )
+
+    power, excess = decided([[0.0, 0.0, 0.0], [0.0, 0.0, 0.2]], limits, least=[4.2, 1.4])
+
+    assert power == [[0.0, 0.0, 0.0], pytest.approx([0.0, -0.3, 1.4])]
+    assert excess == pytest.approx(1.0)
 
 
 def test_the_charger_that_goes_on_gets_what_its_deadline_lacks() -> None:
