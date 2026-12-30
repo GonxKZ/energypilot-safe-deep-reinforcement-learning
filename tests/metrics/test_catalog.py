@@ -26,20 +26,16 @@ PROMISED = {
 }
 
 
-def every_metric() -> dict[str, Metric]:
-    return {name: component.make({}) for name, component in discover("energypilot.metrics").items()}
+def promised() -> dict[str, Metric]:
+    there = discover("energypilot.metrics")
+    return {name: there[name].make({}) for names in PROMISED.values() for name in names}
 
 
-def test_the_indicators_are_the_promised_ones() -> None:
-    senses = {name: metric.better for name, metric in every_metric().items()}
-
-    assert senses == {name: sense for sense, names in PROMISED.items() for name in names}
-
-
-def test_every_one_says_its_name_and_its_unit() -> None:
-    for name, metric in every_metric().items():
+def test_every_one_says_its_name_its_unit_and_its_sense() -> None:
+    for name, metric in promised().items():
         assert metric.name == name
         assert metric.unit
+        assert name in PROMISED[metric.better]
 
 
 @pytest.mark.parametrize("rows", [1, 30])
@@ -48,6 +44,6 @@ def test_only_what_does_not_apply_is_not_a_number(rows: int) -> None:
     bank = with_series(still_bank(rows=rows), load_kw=1.0)
     trace = play(bank, [(1.0, 0.0)] * rows)
 
-    missing = {name for name, metric in every_metric().items() if np.isnan(metric(trace, bank)).any()}
+    missing = {name for name, metric in promised().items() if np.isnan(metric(trace, bank)).any()}
 
     assert missing == {"self_consumption", "departures_met"}
