@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pytest
 import torch
+from pydantic import ValidationError
 from torch import Tensor
 
 from energypilot.contracts.arrays import Floats, Floats32, Ints
@@ -178,6 +179,21 @@ def test_what_does_not_fit_in_the_time_left_needs_no_more_than_the_charger_has()
     (home,) = seen(started(bank).view())
 
     assert home["car_power_needed"] == pytest.approx(7.0 / 5)
+
+
+def test_the_weekend_is_saturday_and_sunday() -> None:
+    days = [seen(started(with_series(still_bank(), day_of_week=day)).view())[0]["weekend"] for day in range(7)]
+
+    assert days == [0, 0, 0, 0, 0, 1, 1]
+
+
+def test_a_billing_period_counts_up_to_a_week() -> None:
+    """A week of training never sees a whole month ahead, and an evaluation does."""
+    rows_left = (1, 168, 169, 700)
+
+    hours = [seen(started(with_series(still_bank(), period_rows_left=n)).view())[0]["period_hours_left"] for n in rows_left]
+
+    assert hours == pytest.approx([1 / 168, 1.0, 1.0, 1.0])
 
 
 def test_each_variant_has_its_names() -> None:
@@ -438,7 +454,22 @@ def test_a_battery_worn_for_a_year_is_not_a_new_one() -> None:
 
 
 def test_scales_of_another_observation_are_refused() -> None:
-    bank, observer = trained()
+    _, observer = trained()
+    names = observer.names
+    changed = observer.scales.model_copy(update={"names": (names[1], names[0], *names[2:])})
 
     with pytest.raises(ValueError, match="load_now"):
-        HomeObserver(Features(VARIANTS["without forecast"], bank.devices.kind), observer.scales, UNITS)
+        HomeObserver(Features(VARIANTS["without forecast"], KINDS), observer.scales, UNITS)
+    with pytest.raises(ValueError, match="the order"):
+        HomeObserver(Features(USUAL, KINDS), changed, UNITS)
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [({"mean": (0.0,)}, "needs its mean"), ({"deviation": (0.04,) + (1.0,) * 56}, "a deviation under 0.05")],
+)
+def test_scales_that_would_spoil_an_observation_cannot_exist(change: dict[str, Any], reason: str) -> None:
+    good = plain(Features(USUAL, KINDS)).model_dump()
+
+    with pytest.raises(ValidationError, match=reason):
+        Scales(**(good | change))
