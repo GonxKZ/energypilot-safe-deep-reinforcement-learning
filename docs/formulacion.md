@@ -156,7 +156,7 @@ o_b=\big[q_b-\max(L_b,\,m_b)\big]^{+},\qquad s=\Big[\sum_b(q_b-o_b)-\max\big(L,\
 
 Cada casa responde de su exceso $o_b$ y de una parte igual del que solo aparece al sumar las $B$ casas. Lo que la demanda se pasa por sí sola, sin ningún equipo en marcha, no cuenta.
 
-Los valores de $d_i$ se fijarán con la regla que menos gasta de cada presupuesto, más un 10 %, antes de entrenar ningún agente.
+Los valores de $d_i$ se fijarán con la regla que menos gasta de cada presupuesto, más un 10 %, antes de entrenar los agentes del estudio.
 
 ## Qué supone y qué falta
 

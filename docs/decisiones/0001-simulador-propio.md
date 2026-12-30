@@ -19,7 +19,7 @@ CityLearn hace de juez de dos maneras. La primera ya funciona: una prueba mueve 
 Dos detalles no se deducen de las ecuaciones:
 
 - El rendimiento de la batería depende de la energía que pasa, y esa energía depende del rendimiento. CityLearn lo resuelve con **dos vueltas justas**. Con otro número, los resultados no coinciden.
-- Los límites de una batería se obtienen preguntando a la misma ecuación que la mueve, cuatro veces seguidas. Con una sola, el límite promete una potencia que luego no circula.
+- Los límites de una batería se obtienen preguntando a la misma ecuación que la mueve, hasta cuatro veces seguidas. Con una sola, el límite promete una potencia que luego no circula.
 
 ## Consecuencias
 

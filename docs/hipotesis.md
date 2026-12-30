@@ -1,6 +1,6 @@
 # Hipótesis
 
-EnergyPilot quiere saber **cuándo gana cada clase de control, por cuánto y qué lo hace seguro**. Este documento dice qué se espera y qué resultado obligaría a rechazarlo. Se escribe antes de entrenar ningún agente, y su fecha en Git lo demuestra. Si un umbral cambia después, los resultados tendrán que decirlo.
+EnergyPilot quiere saber **cuándo gana cada clase de control, por cuánto y qué lo hace seguro**. Este documento dice qué se espera y qué resultado obligaría a rechazarlo. Se escribe antes de entrenar los agentes del estudio, y su fecha en Git lo demuestra. Si un umbral cambia después, los resultados tendrán que decirlo.
 
 ## Qué se compara
 
