@@ -77,6 +77,21 @@ def test_the_name_has_the_date_the_command_and_the_configuration(tmp_path: Path)
     assert first[3] == again[3] != other[3]
 
 
+@pytest.mark.parametrize("inside", ["", "runs"])
+def test_a_link_to_a_disk_that_is_not_there_is_told_and_not_tried_forever(tmp_path: Path, inside: str) -> None:
+    link = tmp_path / "disk"
+    link.symlink_to(tmp_path / "not-mounted")
+
+    # In a program of its own, because the fault that this looks for is one that never ends.
+    command = [sys.executable, "-m", "energypilot", "demo", "--output", str(link / inside)]
+    done = subprocess.run(command, check=False, capture_output=True, text=True, timeout=60)
+
+    assert (done.returncode, done.stdout) == (1, "")
+    assert done.stderr.startswith("error: ")
+    assert done.stderr.endswith(f"'{link}'\n")
+    assert done.stderr.count("\n") == 1
+
+
 def test_a_cut_while_writing_leaves_what_there_was(tmp_path: Path) -> None:
     kept, new = tmp_path / "scores.txt", tmp_path / "new.txt"
     kept.write_text("the last good one")

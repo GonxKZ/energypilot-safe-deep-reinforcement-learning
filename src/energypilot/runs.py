@@ -83,10 +83,11 @@ def _new_folder(runs: Path, name: str, settings: dict[str, JsonValue]) -> Path:
     """``<date>-<time>-<name>-<fingerprint of the settings>``, with a number behind if somebody was faster."""
     fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()[:8]
     wanted = f"{datetime.now().astimezone():%Y%m%d-%H%M%S}-{name}-{fingerprint}"
+    runs.mkdir(parents=True, exist_ok=True)
     folder, attempt = runs / wanted, 1
     while True:
         try:
-            folder.mkdir(parents=True)
+            folder.mkdir()  # not its parents: a link to a disk that is not mounted "exists" too, and no other name would help
         except FileExistsError:
             attempt += 1
             folder = runs / f"{wanted}-{attempt}"
