@@ -24,7 +24,9 @@ def source(package: Path = PACKAGE) -> dict[str, JsonValue]:
     """
     if _git(package, "ls-files", "--error-unmatch", "__init__.py") is None:
         return {"commit": None, "clean": None}
-    return {"commit": _git(package, "rev-parse", "HEAD"), "clean": _git(package, "status", "--porcelain") == ""}
+    # Whoever tells git to hide the files it does not know would have a clean run with a control that nobody else has.
+    changes = _git(package, "status", "--porcelain", "--untracked-files=normal")
+    return {"commit": _git(package, "rev-parse", "HEAD"), "clean": changes == ""}
 
 
 def _git(folder: Path, *arguments: str) -> str | None:

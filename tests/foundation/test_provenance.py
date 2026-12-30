@@ -47,6 +47,13 @@ def test_so_is_a_file_that_git_does_not_know(package: Path) -> None:
     assert provenance.source(package)["clean"] is False
 
 
+def test_and_it_is_marked_even_if_whoever_runs_it_told_git_to_hide_such_files(package: Path) -> None:
+    git(package, "config", "status.showUntrackedFiles", "no")
+    (package / "my_rule.py").write_text("VALUE = 3\n")
+
+    assert provenance.source(package)["clean"] is False
+
+
 def test_installed_inside_another_project_it_does_not_borrow_its_commit(package: Path) -> None:
     installed = package.parent.parent / ".venv" / "energypilot"
     installed.mkdir(parents=True)
