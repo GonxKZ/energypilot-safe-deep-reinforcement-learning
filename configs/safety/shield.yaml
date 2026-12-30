@@ -1,0 +1,8 @@
+# The projection and somebody who watches. It needs a fallback: { name: self-consumption, settings: { charge: flat-out } }
+name: shield
+settings:
+  most_distance_kw: 2.0 # a first value; the study sets it with the validation scenarios
+  most_decision_ms: 1000 # a choice, not a measure: the shortest row lasts fifteen minutes
+  # Not measured yet, so nobody watches them. A number made up here would look like a result.
+  budgets: null # what a home may use in a week: { service_kwh: ..., request_kwh: ... }
+  usual_interventions: null # part of the rows that the projection corrects in validation
