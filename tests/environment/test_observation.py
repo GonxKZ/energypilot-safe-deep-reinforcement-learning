@@ -442,10 +442,10 @@ def test_outside_counts_what_goes_beyond_all_that_was_seen() -> None:
 
 
 def test_a_battery_worn_for_a_year_is_not_a_new_one() -> None:
-    """It loses 0.17 kWh in a year, about two hundred times what its size moved while learning."""
+    """With the usual rule, one of 6.4 kWh loses up to 0.15 in a year, and hardly anything in the days it was learned from."""
     bank, observer = trained()
     simulator = started(bank)
-    simulator.state.battery_full_kwh[:] -= 0.17
+    simulator.state.battery_full_kwh[:] -= 0.15
 
     assert (observer.outside(observer.look(simulator.view())) == 0).all()
 
