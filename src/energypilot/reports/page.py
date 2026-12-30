@@ -3,6 +3,7 @@
 It tells first who complies and then what each control costs, because a cheap control that misses its service is no use.
 """
 
+import re
 from collections.abc import Sequence
 from datetime import datetime
 from itertools import pairwise
@@ -60,7 +61,7 @@ def page(title: str, runs: Sequence[Played]) -> str:
         tag("style", Markup(style)),
     ]
     whole = tag("html", tag("head", *head), tag("body", tag("main", tag("h1", title), *body)), lang="es")
-    return f"<!DOCTYPE html>\n{whole}\n"
+    return "<!DOCTYPE html>\n" + re.sub(r"(?<=\d) %", "\N{NO-BREAK SPACE}%", whole) + "\n"  # never in two lines
 
 
 def _headline(run: Played) -> Markup:

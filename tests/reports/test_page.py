@@ -182,6 +182,16 @@ def test_the_front_is_told_by_how_many_are_in_it(tmp_path: Path) -> None:
     assert "no cumple ninguno" in told("excess_kwh", 0.1, "agent", REFERENCE)
 
 
+def test_each_letter_goes_beside_its_point_and_towards_the_middle(alone: Element) -> None:
+    """Above it, a letter would cover the seeds that only change the cost, and at the end of the chart it would go out."""
+    chart = next(one for one in alone.all("svg") if one.attributes.get("aria-label", "").startswith("Pico de la comunidad"))
+    letters = {one.text(): one.attributes for one in chart.by_class("name")}
+
+    assert sorted(letters) == ["A", "B", "C", "D"]
+    sides = [(float(one["x"].removesuffix("%")) > 50, float(one["dx"]) < 0, one["text-anchor"]) for one in letters.values()]
+    assert set(sides) == {(True, True, "end"), (False, False, "start")}
+
+
 def test_the_front_leaves_out_who_does_not_comply_and_who_has_seen_the_future(alone: Element) -> None:
     table = table_of(alone, "Coste y pico")
 
@@ -265,7 +275,7 @@ def test_what_is_not_in_the_chart_is_not_explained(alone: Element, tmp_path: Pat
 
     assert [one.text() for one in alone.by_class("key")[0].all("li")][:2] == ["media", "no cumple"]
     assert "cada semilla" in alone.by_class("key")[0].text()
-    assert [one.text() for one in simple.by_class("key")[0].all("li")][:2] == ["media", "intervalo del 95 %"]
+    assert [one.text() for one in simple.by_class("key")[0].all("li")][:2] == ["media", "intervalo del 95\N{NO-BREAK SPACE}%"]
     assert "cada semilla" not in simple.text()
     assert "el de las semillas" in alone.text()
     assert "el de las semillas" not in simple.text()  # nobody trained them
@@ -321,6 +331,11 @@ def test_few_seeds_are_only_a_first_look(tmp_path: Path) -> None:
 
     assert "exploratorio" in few.text()
     assert "exploratorio" not in enough.text()
+
+
+def test_a_number_and_its_sign_are_never_in_two_lines(alone: Element) -> None:
+    assert "95\N{NO-BREAK SPACE}%" in alone.text()
+    assert not re.search(r"\d %", alone.text())
 
 
 def test_what_does_not_apply_is_a_dash_and_not_a_number(alone: Element) -> None:

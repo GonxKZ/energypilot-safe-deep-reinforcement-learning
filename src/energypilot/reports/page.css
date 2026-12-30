@@ -85,9 +85,9 @@ figcaption { margin-bottom: 0.75rem; max-width: 68ch; }
 .point:hover { fill: var(--ink); fill-opacity: 0.08; }
 details { margin: 0.75rem 0 0; }
 summary { cursor: pointer; padding: 0.25rem 0; }
-.wide { overflow: auto; max-height: 34rem; margin: 0.75rem 0; }
+.wide { container-type: inline-size; overflow: auto; max-height: 34rem; margin: 0.75rem 0; }
 table { border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
-caption { position: sticky; left: 0; max-width: calc(100vw - 4.25rem); padding: 0 0 0.5rem; text-align: left; color: var(--quiet); }
+caption { position: sticky; left: 0; max-width: 100cqw; padding: 0 0 0.5rem; text-align: left; color: var(--quiet); }
 th, td { padding: 0.4rem 0.75rem; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; }
 thead th { vertical-align: bottom; white-space: nowrap; }
 tbody th { min-width: 9rem; font-weight: 600; }

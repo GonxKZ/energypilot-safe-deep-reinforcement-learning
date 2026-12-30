@@ -26,9 +26,10 @@ class Axis:
 
     ticks: tuple[float, ...]
     decimals: int
+    left: int  # % of the width that goes before the first tick
 
     @classmethod
-    def around(cls, values: Iterable[float]) -> "Axis":
+    def around(cls, values: Iterable[float], *, left: int = 5) -> "Axis":
         there = [value for value in values if isfinite(value)]
         low, high = min(there), max(there)
         width = high - low or abs(high) or 1.0
@@ -36,15 +37,18 @@ class Axis:
         step = next(n * power for n in (1, 2, 5, 10) if n * power >= width / 4)
         first = floor(low / step)
         last = max(ceil(high / step), first + 1)
-        return cls(tuple(i * step for i in range(first, last + 1)), max(0, -floor(log10(step))))
+        return cls(tuple(i * step for i in range(first, last + 1)), max(0, -floor(log10(step))), left)
 
     def part(self, value: float) -> float:
         """How far it is, from 0 to 1."""
         return (value - self.ticks[0]) / (self.ticks[-1] - self.ticks[0])
 
+    def place(self, value: float) -> float:
+        """The same in % of the width, with room at both sides for the letters of the first and the last tick."""
+        return self.left + (95 - self.left) * self.part(value)
+
     def across(self, value: float) -> str:
-        """The same as a place in the width, with room at both sides for the letters of the first and the last tick."""
-        return f"{5 + 90 * self.part(value):.2f}%"
+        return f"{self.place(value):.2f}%"
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +72,7 @@ def savings(told: Sequence[Saving], *, margin: float, label: str) -> Markup:
         row, height = _saving(one, x, top)
         rows.append(row)
         top += height
-    width = f"{90 * (x.part(margin) - x.part(-margin)):.2f}%"
+    width = f"{x.place(margin) - x.place(-margin):.2f}%"
     band = tag("rect", class_="band", x=x.across(-margin), y=0, width=width, height=top)
     zero = tag("line", class_="zero", x1=x.across(0), x2=x.across(0), y1=0, y2=top)
     return _chart(label, top + 26, band, *_uprights(x, top), zero, *rows)
@@ -106,14 +110,14 @@ class Place:
 def plane(places: Sequence[Place], *, titles: tuple[str, str], label: str) -> Markup:
     """A point with its letter for each method, the small ones of its seeds and the line that nobody has crossed."""
     dots = [dot for place in places for dot in ((place.x, place.y), *place.seeds)]
-    x, y = Axis.around(a for a, _ in dots), Axis.around(b for _, b in dots)
+    x, y = Axis.around((a for a, _ in dots), left=12), Axis.around(b for _, b in dots)  # the numbers of y go at the left
     top, bottom = 34, 274
 
     def down(value: float) -> float:
         return bottom - (bottom - top) * y.part(value)
 
     levels = [tag("line", class_="grid", x1=0, x2="100%", y1=down(tick), y2=down(tick)) for tick in y.ticks]
-    levels += [_text(number(tick, y.decimals), 0, down(tick) - 4, class_="quiet") for tick in y.ticks]
+    heights = [_text(number(tick, y.decimals), 0, down(tick) - 4, class_="quiet") for tick in y.ticks]
     corners = list(pairwise(sorted((place.x, place.y) for place in places if place.ahead)))
     stairs = [tag("line", class_="front", x1=x.across(a), x2=x.across(c), y1=down(b), y2=down(b)) for (a, b), (c, _) in corners]
     stairs += [tag("line", class_="front", x1=x.across(c), x2=x.across(c), y1=down(b), y2=down(d)) for (_, b), (c, d) in corners]
@@ -138,6 +142,7 @@ def plane(places: Sequence[Place], *, titles: tuple[str, str], label: str) -> Ma
         bottom + 44,
         *levels,
         *_uprights(x, bottom),
+        *heights,
         *stairs,
         *seeds,
         *means,
@@ -148,16 +153,18 @@ def plane(places: Sequence[Place], *, titles: tuple[str, str], label: str) -> Ma
 
 
 def _letters(places: Sequence[Place], x: Axis, down: Callable[[float], float]) -> list[Markup]:
-    """The letter above each point. Those that would fall on one another are written together."""
+    """The letter beside each point, towards the middle. Those that would fall on one another are written together."""
     groups: list[tuple[list[str], float, float]] = []
     for one in places:
-        near = (names for names, a, b in groups if abs(x.part(one.x) - a) < 0.05 and abs(down(one.y) - b) < LINE)
+        near = (names for names, a, b in groups if abs(x.place(one.x) - a) < 5 and abs(down(one.y) - b) < LINE)
         names = next(near, None)
         if names is None:
-            groups.append(([one.letter], x.part(one.x), down(one.y)))
+            groups.append(([one.letter], x.place(one.x), down(one.y)))
         else:
             names.append(one.letter)
-    return [_text(", ".join(names), f"{5 + 90 * a:.2f}%", b - 10, class_="name", text_anchor="middle") for names, a, b in groups]
+    # Above the point it would cover its seeds when only the cost tells them apart.
+    sides = {True: {"dx": -9, "text_anchor": "end"}, False: {"dx": 9, "text_anchor": "start"}}
+    return [_text(", ".join(names), f"{a:.2f}%", b - 8, class_="name", **sides[a > 50]) for names, a, b in groups]
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -231,7 +238,7 @@ def _mean(*, out: bool) -> str:
     return "mean out" if out else "mean"  # who does not comply is hollow
 
 
-def _text(words: str, x: float | str, y: float, **more: str) -> Markup:
+def _text(words: str, x: float | str, y: float, **more: str | float) -> Markup:
     return tag("text", words, x=x, y=y, **more)
 
 
