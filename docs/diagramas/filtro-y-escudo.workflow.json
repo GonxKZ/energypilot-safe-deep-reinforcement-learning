@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Quién decide cada fila con el escudo puesto",
+    "quality_profile": "showcase",
+    "legend": { "mode": "hidden" }
+  },
+  "lanes": [
+    { "id": "asks", "label": "Quién pide" },
+    { "id": "rule", "label": "El escudo decide: rule" },
+    { "id": "equipment", "label": "Los equipos obedecen" },
+    { "id": "observe", "label": "El escudo mira lo que ha pasado: observe" }
+  ],
+  "mainPath": ["control", "project", "trust", "advance", "signals", "alarms"],
+  "nodes": [
+    { "id": "control", "lane": "asks", "col": 0, "type": "external", "label": "Control", "sublabel": "da una Order", "width": 132 },
+    { "id": "fallback", "lane": "asks", "col": 3, "type": "external", "label": "Reserva", "sublabel": "otra Order, por si acaso", "width": 150 },
+    { "id": "project", "lane": "rule", "col": 0, "type": "security", "label": "project", "sublabel": "lo más cercano que cabe", "width": 150 },
+    { "id": "trust", "lane": "rule", "col": 1, "type": "backend", "label": "¿Se fía?", "sublabel": "cuatro motivos para no", "width": 150 },
+    { "id": "replace", "lane": "rule", "col": 3, "type": "security", "label": "project", "sublabel": "lo que pide la reserva", "width": 150 },
+    { "id": "advance", "lane": "equipment", "col": 3, "type": "messagebus", "label": "advance", "sublabel": "circula la potencia", "width": 150 },
+    { "id": "signals", "lane": "observe", "col": 3, "type": "backend", "label": "Señales", "sublabel": "cada una con su umbral", "width": 150 },
+    { "id": "alarms", "lane": "observe", "col": 5, "type": "database", "label": "alarms", "sublabel": "cuándo y cuánto", "width": 132 },
+    { "id": "budget", "lane": "observe", "col": 1, "type": "database", "label": "Gasto semanal", "sublabel": "service, request", "width": 150 }
+  ],
+  "edges": [
+    { "id": "asked", "from": "control", "to": "project" },
+    { "id": "corrected", "from": "project", "to": "trust" },
+    { "id": "trusted", "from": "trust", "to": "advance", "label": "sí", "variant": "emphasis" },
+    { "id": "distrusted", "from": "trust", "to": "replace", "label": "no", "variant": "security" },
+    { "id": "spare", "from": "fallback", "to": "replace" },
+    { "id": "replaced", "from": "replace", "to": "advance", "variant": "security" },
+    { "id": "flowed", "from": "advance", "to": "signals" },
+    { "id": "sounds", "from": "signals", "to": "alarms" },
+    { "id": "spent", "from": "signals", "to": "budget", "variant": "dashed" },
+    { "id": "overspent", "from": "budget", "to": "trust", "label": "va por delante", "variant": "dashed" }
+  ]
+}
