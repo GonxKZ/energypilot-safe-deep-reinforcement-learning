@@ -22,7 +22,7 @@ from energypilot.environment.types import Transition
 from energypilot.environment.windows import EnvironmentSettings, Parts, WindowEnv, build_environment
 from energypilot.forecasting.persistence import Persistence
 from energypilot.outcomes.budgets import ServiceBudgets
-from energypilot.outcomes.reward import MoneyReward
+from energypilot.outcomes.reward import MoneyReward, RewardSettings
 from energypilot.safety.boxes import Boxes
 from energypilot.simulation.episode import stack
 from tests.contracts.banks import still_bank, with_series
@@ -110,6 +110,14 @@ def test_a_window_is_a_day_of_one_scenario_or_the_whole_of_a_shorter_one(bank: S
             begins.add(rows[0] % 24)
     assert len(whole) > 30
     assert len(begins) > 12  # at any hour
+
+
+def test_a_window_lasts_the_same_when_the_rows_are_quarters_of_an_hour() -> None:
+    steps = play(environment(community(scenarios=1, homes=1, days=2, step_minutes=15), communities=4), 200)
+
+    lengths = {len(window) for copy in range(4) for window in windows_of(steps, copy)}
+
+    assert lengths == {24 * 4}
 
 
 def test_the_first_windows_do_not_end_together(bank: ScenarioBank) -> None:
@@ -244,11 +252,12 @@ def test_the_rewards_are_those_of_the_models_over_the_trace(bank: ScenarioBank, 
     assert spent.max() > 0.1
 
 
-def test_the_scale_is_what_the_usual_rule_pays_in_an_hour() -> None:
+@pytest.mark.parametrize("step_hours", [1.0, 0.25])
+def test_the_scale_is_what_the_usual_rule_pays_in_an_hour(step_hours: float) -> None:
     """Homes that consume 2, 1 and 0.01 kW at 0.25 the kWh, and a last one that sells 1 kW at 0.1."""
     demand = np.array([2.0, 1.0, 0.01, 0.0])[:, None, None]
     sun = np.array([0.0, 0.0, 0.0, 1.0])[:, None, None]
-    bank = with_series(still_bank(scenarios=4), load_kw=demand, pv_kw=sun, sell=0.1)
+    bank = with_series(still_bank(scenarios=4, step_hours=step_hours), load_kw=demand, pv_kw=sun, sell=0.1)
     bank = replace(bank, batteries=replace(bank.batteries, capacity_kwh=np.zeros((4, 1)), start_kwh=np.zeros((4, 1))))
 
     scale = Reference.of(play_reference(bank, Persistence(bank)), bank).scale
@@ -291,13 +300,18 @@ def test_every_form_and_variant_can_be_asked_for_in_a_file(form: str) -> None:
     bank = community(scenarios=2, homes=2, days=2)
 
     env = build_environment(EnvironmentSettings.from_raw(raw), bank, Persistence(bank), seeds=(1, 2))
-    rewards = torch.stack([step.reward for step in play(env, 30)])
-    obs = env.observer.encode(env.state)
+    steps = play(env, 30)
+    obs, trace = env.observer.encode(env.state), stack([step.record for step in steps])
 
     assert env.codec.name.startswith(form)
     assert obs.shape == (4, 2, 57 - 3 + 48)
     assert obs.abs().max() < 20
-    assert torch.isfinite(rewards).all()
+    assert torch.stack([step.cut for step in steps]).any(0).all()  # windows of a day
+    money = MoneyReward(RewardSettings(service_price=0.0)).terms(trace, bank).total()
+    assert torch.stack([step.reward for step in steps]).numpy() == pytest.approx(
+        money / env.reference.scale[trace.flows.scenario][..., None], rel=1e-5, abs=1e-6
+    )
+    assert MoneyReward().terms(trace, bank).service.min() < 0  # with the usual price, they would be others
 
 
 def test_the_statistics_of_another_bank_can_be_used(bank: ScenarioBank) -> None:

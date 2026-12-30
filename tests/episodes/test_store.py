@@ -25,8 +25,8 @@ from tests.contracts.pieces import boxes, community, rule, simulate, started
 
 @pytest.fixture(scope="module")
 def bank() -> ScenarioBank:
-    """Three communities without a limit of their own. One of them ends before the others."""
-    bank = community(scenarios=3, homes=2, days=2, community_import_kw=None)
+    """Three communities without a limit of their own, by half hours. One of them ends before the others."""
+    bank = community(scenarios=3, homes=2, days=1, step_minutes=30, community_import_kw=None)
     return replace(bank, last_row=bank.last_row - [0, 9, 0])
 
 
@@ -54,7 +54,7 @@ def test_what_is_written_comes_back(bank: ScenarioBank, tmp_path: Path) -> None:
     for name, array in written.items():
         assert (array.dtype, array.shape) == (read[name].dtype, read[name].shape), name
         assert np.array_equal(array, read[name], equal_nan=True), name
-    assert trace_read.flows.step_hours == 1.0
+    assert trace_read.flows.step_hours == 0.5
     assert np.isinf(trace_read.flows.community_import_kw).all()
     assert (behaviour_read.name, behaviour_read.codec) == ("noisy self-consumption", "floor")
     assert (behaviour_read.sigma, behaviour_read.epsilon) == (0.25, 0.1)
@@ -99,7 +99,7 @@ def test_anybody_can_open_the_file(bank: ScenarioBank, tmp_path: Path) -> None:
     t, n, b = 17, 1, 0
     row = table.row(3 * 2 * t + 2 * n + b, named=True)
     flows, money = trace.flows, MoneyReward().terms(trace, bank)
-    assert (row["scenario_id"], row["home_id"], row["flows.row"]) == ("synthetic-1", "home-1-0", 24 + t)
+    assert (row["scenario_id"], row["home_id"], row["flows.row"]) == ("synthetic-1", "home-1-0", 48 + t)
     assert row["flows.net_kw"] == flows.net_kw[t, n, b]
     assert [row[f"flows.unit_kw.{unit}"] for unit in ("battery", "car", "appliance")] == flows.unit_kw[t, n, b].tolist()
     assert [row[f"flows.device_kwh.{unit}"] for unit in ("car", "appliance")] == flows.device_kwh[t, n, b].tolist()
