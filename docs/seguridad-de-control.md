@@ -28,13 +28,15 @@ La **proyección** cambia lo pedido lo menos posible. Si se piden las potencias 
 \min_a\ \sum_i(a_i-p_i)^2\quad\text{con}\quad l_i\le a_i\le u_i,\quad \underline S_b\le\sum_{i\in b}a_i\le\overline S_b,\quad \underline S\le\sum_i a_i\le\overline S
 ```
 
-Los límites son los de cada equipo $i$, los de cada casa $b$ y los de la comunidad, con la demanda y el sol de la fila ya restados. La solución siempre tiene esta forma:
+Los límites son los de cada equipo $i$, los de cada casa $b$ y los de la comunidad, con la demanda y el sol de la fila ya restados. La [formulación](formulacion.md#límites) da los nombres que tienen en el código. Lo pedido es `requested_kw`, y lo ejecutado, `power_kw`. La solución siempre tiene esta forma:
 
 ```math
 a_i=\min\{\max(p_i-\nu-\mu_b,\ l_i),\ u_i\}
 ```
 
-A todos los equipos se les quita lo mismo, $\nu$, hasta que la comunidad cabe. A los de una casa que está en su propio límite se les quita además $\mu_b$. Cada uno se para en su extremo.
+A todos los equipos se les quita lo mismo, $\nu$, hasta que la comunidad cabe. A los de una casa que está en su propio límite se les quita además $\mu_b$. Cada uno se para en su extremo. Cuando sobra sol, esas cantidades son negativas y la potencia sube. En `safety/_nearest.py`, $\nu$ se llama `common`, y lo que se quita en total en una casa, `cut`.
+
+Esa forma sale de las condiciones de Karush, Kuhn y Tucker. En un problema como este, solo las cumple la mejor solución ([Boyd y Vandenberghe](https://web.stanford.edu/~boyd/cvxbook/), apartado 5.5.3).
 
 Un ejemplo con dos casas y dos equipos en cada una, que van de −3 a 5 kW. La primera pide 5 y 4 kW; la segunda, 6 y −1. Cada casa puede tomar 6 kW, y las dos juntas, 8,5. Sale $\nu=1{,}25$ para todos y $\mu_1=0{,}25$ para la primera casa:
 
@@ -137,7 +139,7 @@ Filtrar una fila cuesta menos que simularla. Esto tardan 960 comunidades de cuat
 |---|---|---|
 | `projection` | 0,6 | 0,9 |
 | `projection` con `deadline` | 0,5 | 1,2 |
-| `shield` con todas las señales | 1,3 | 4,3 |
+| `shield` con plazos, presupuestos e intervenciones | 1,3 | 4,3 |
 | La misma fila en el simulador, con `boxes` | 4,1 | 6,0 |
 
 Se midió el 30 de diciembre de 2026 en una máquina de GitHub (AMD EPYC 9V74), con un solo hilo. Esta orden lo repite en la tuya, también con 60 comunidades y con 480:

@@ -24,7 +24,7 @@ from tests.contracts.pieces import boxes, community, simulate
 
 BATCHES = (60, 480, 960)
 REPEATS = 300
-EVERY_SIGNAL: dict[str, JsonValue] = {
+WATCHFUL: dict[str, JsonValue] = {  # what takes some counting
     "deadline": True,
     "budgets": {"service_kwh": 0.25, "request_kwh": 1.0},
     "usual_interventions": 0.05,
@@ -71,7 +71,7 @@ def measure(copies: int, *, crowded: bool) -> str:
     asked = simulator.request(order)
     case = SafetyCase(view=view, order=order, requested_kw=asked, fallback_kw=asked, limits=limits)
     least = view.devices.least_kw
-    shield: SafetyLayer = Choice(name="shield", settings=EVERY_SIGNAL).make("energypilot.safety")
+    shield: SafetyLayer = Choice(name="shield", settings=WATCHFUL).make("energypilot.safety")
     shield.reset(np.arange(copies))
     watched = play_row(placed(copies), view, order, shield)
     moved = float((shield.rule(case).distance_kw > 0).mean())

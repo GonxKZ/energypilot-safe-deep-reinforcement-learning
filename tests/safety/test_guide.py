@@ -11,6 +11,7 @@ from energypilot.safety import projection, shield
 from energypilot.safety._alarms import WATT
 from energypilot.safety.multipliers import MultiplierSettings
 from energypilot.safety.shield import MOST_BREACHES, MOST_DRIFT, TIMES_THE_USUAL, Shield, ShieldSettings
+from tests.foundation.test_documents import exists
 
 ROOT = Path(__file__).parents[2]
 GUIDE = (ROOT / "docs" / "seguridad-de-control.md").read_text()
@@ -18,6 +19,14 @@ DRAWING = ROOT / "docs" / "diagramas" / "filtro-y-escudo.workflow.json"
 
 ROWS = [[cell.strip().strip("`") for cell in line.split("|")[1:-1]] for line in GUIDE.splitlines() if line.startswith("| `")]
 SIGNALS = {row[0]: (row[1], row[2], row[3]) for row in ROWS if len(row) == 4}
+
+
+def test_every_name_is_in_the_code() -> None:
+    names = set(re.findall(r"`([\w./]+)`", GUIDE)) - {"null"}
+    configured = {file.name for file in (ROOT / "configs" / "safety").iterdir()}
+
+    assert {"requested_kw", "safety/_nearest.py", "common", "cut", "deadline.yaml"} <= names
+    assert [name for name in sorted(names - configured) if not exists(name)] == []
 
 
 def test_the_table_has_every_signal_with_its_effect() -> None:
