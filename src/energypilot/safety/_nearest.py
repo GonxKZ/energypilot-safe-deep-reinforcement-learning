@@ -14,7 +14,7 @@ type Range = tuple[Floats, Floats]  # the least and the most
 
 ROUNDING_KW = 1e-9  # less than this is nothing
 CLOSE_KW = 1e-11  # two sums this near are the same
-MOST_STEPS = 200  # a search needs about four; this only makes sure that it ends
+MOST_STEPS = 200  # a search needs about three; this only makes sure that it ends
 
 
 @jit

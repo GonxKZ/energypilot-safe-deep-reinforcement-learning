@@ -7,6 +7,7 @@ It is not a test: the numbers belong to the computer that prints them. Run it fr
 
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from time import thread_time
 
 import numpy as np
@@ -60,10 +61,13 @@ def everything(view: View, share: float) -> Order:
     )
 
 
-def measure(copies: int, share: float) -> str:
+def measure(copies: int, *, crowded: bool) -> str:
+    """A line of the table. When it is ``crowded``, everything is asked for at once and every device is in its last hour."""
     simulator, plain = placed(copies), boxes()
     view, limits = simulator.view(), simulator.limits()
-    order = everything(view, share)
+    order = everything(view, 1.0 if crowded else 0.0)
+    if crowded:
+        limits = replace(limits, deadline_low_kw=limits.unit_high_kw[..., 1:])
     asked = simulator.request(order)
     case = SafetyCase(view=view, order=order, requested_kw=asked, fallback_kw=asked, limits=limits)
     least = view.devices.least_kw
@@ -88,7 +92,7 @@ def measure(copies: int, share: float) -> str:
 def main() -> None:
     titles = ("communities", "corrected", "projection", "deadlines", "shield", "simulator")
     lines = ["".join(f"{title:>12s}" for title in titles)]
-    lines += [measure(copies, share) for share in (0.0, 1.0) for copies in BATCHES]
+    lines += [measure(copies, crowded=crowded) for crowded in (False, True) for copies in BATCHES]
     sys.stdout.write("\n".join([*lines, "Median milliseconds of processor for the whole batch, in one thread.", ""]))
 
 
