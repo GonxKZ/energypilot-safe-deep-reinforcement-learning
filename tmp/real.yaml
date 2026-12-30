@@ -1,0 +1,19 @@
+# The controls and the plan of #4 and the layer of #7, compared with the pieces of #5. The homes are invented.
+title: Sin límites de potencia
+scenario: { name: synthetic, settings: { scenarios: 8, days: 7, home_import_kw: null, community_import_kw: null } }
+forecaster: { name: persistence }
+controllers:
+  - { name: idle, method: batería parada }
+  - { name: self-consumption, method: autoconsumo }
+  - { name: tuned-rule, method: regla ajustada }
+  - { name: mpc, method: control predictivo }
+  - name: mpc
+    method: control predictivo con escudo
+    safety: { name: shield }
+    fallback: { name: tuned-rule }
+oracles: [{ name: best-plan, method: mejor plan conocido }]
+safety: { name: boxes }
+compare:
+  reference: regla ajustada
+  plan: mejor plan conocido
+  budgets: { service_kwh: 0.5, request_kwh: 1.0 }

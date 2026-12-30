@@ -1,0 +1,87 @@
+name: Everything together
+
+# It only lives in the branch tmp/p07-together, which goes away when its log has been read.
+on:
+  push:
+    branches: ["tmp/p07-together"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  suite:
+    name: The seven packages at once
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - &uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - run: make setup
+      - name: Only what the packages have
+        run: rm -r tmp .github/workflows/tmp-p07*.yml
+      - run: uv run --no-sync ruff check --output-format=concise .
+        if: always()
+      - run: uv run --no-sync ruff format --check .
+        if: always()
+      - run: make types
+        if: always()
+      - run: uv run --no-sync pytest -n auto --durations=15
+        if: always()
+
+  page:
+    name: The real controls and the real plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *uv
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: make setup
+      - name: The browser and axe
+        run: |
+          mkdir "$RUNNER_TEMP/look"
+          cp tmp/shots.mjs "$RUNNER_TEMP/look/"
+          cd "$RUNNER_TEMP/look"
+          npm init -y > /dev/null
+          npm install --no-fund --no-audit playwright@1.66.1 axe-core@4.10.3
+          npx playwright install --with-deps chromium > /dev/null
+      - name: What a person would do
+        run: |
+          look="$RUNNER_TEMP/look"
+          uv run --no-sync energypilot evaluate --config configs/evaluation/reference-controls.yaml --output "$look/runs/0"
+          uv run --no-sync energypilot evaluate --config tmp/real.yaml --output "$look/runs/1" --processes 4 --copies 2 --timing
+          uv run --no-sync energypilot evaluate --config tmp/limits.yaml --output "$look/runs/2" --processes 4 --copies 2
+          uv run --no-sync energypilot report html "$look"/runs/[12]/*/ --output "$look/real.html"
+          uv run --no-sync energypilot report check
+          cat "$look"/runs/1/*/comparison.csv
+          cat "$look"/runs/2/*/comparison.csv
+          ls -l "$look"/*.html
+      - run: |
+          cd "$RUNNER_TEMP/look"
+          mkdir shots
+          node shots.mjs real.html real
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: page
+          path: |
+            ${{ runner.temp }}/look/shots
+            ${{ runner.temp }}/look/*.html
+          retention-days: 2

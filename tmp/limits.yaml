@@ -1,0 +1,19 @@
+# The same with the usual limits of the invented community: 5.75 kW for each home and 14 for the four.
+title: Con los límites de la conexión
+scenario: { name: synthetic, settings: { scenarios: 8, days: 7 } }
+forecaster: { name: persistence }
+controllers:
+  - { name: idle, method: batería parada }
+  - { name: self-consumption, method: autoconsumo }
+  - { name: tuned-rule, method: regla ajustada }
+  - { name: mpc, method: control predictivo }
+  - name: mpc
+    method: control predictivo con escudo
+    safety: { name: shield }
+    fallback: { name: tuned-rule }
+oracles: [{ name: best-plan, method: mejor plan conocido }]
+safety: { name: boxes }
+compare:
+  reference: regla ajustada
+  plan: mejor plan conocido
+  budgets: { service_kwh: 0.5, request_kwh: 1.0 }
