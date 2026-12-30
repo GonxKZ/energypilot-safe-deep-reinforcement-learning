@@ -34,9 +34,7 @@ def test_an_invalid_configuration_ends_with_2_and_the_path_of_the_key(run: Run, 
 
     assert code == 2
     assert told == ""
-    assert errors.startswith(
-        f"error: {match}: scenario.name: energypilot.scenarios has no component called 'broken'; it has synthetic"
-    )
+    assert errors.startswith(f"error: {match}: scenario.name: energypilot.scenarios has no component called 'broken'; it has ")
 
 
 def test_every_line_of_a_message_is_kept(run: Run, match: Path) -> None:

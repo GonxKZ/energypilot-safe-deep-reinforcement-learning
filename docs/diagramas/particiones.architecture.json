@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Particiones y candado de EnergyPilot",
+    "quality_profile": "showcase",
+    "viewBox": [1000, 500],
+    "legend": { "mode": "hidden" }
+  },
+  "components": [
+    { "id": "train", "type": "backend", "label": "train", "sublabel": "casas de entrenamiento", "pos": [50, 110], "size": [200, 64] },
+    { "id": "free-14", "type": "external", "label": "Día 14", "sublabel": "de nadie", "pos": [286, 270], "size": [88, 52] },
+    { "id": "e0", "type": "backend", "label": "e0", "sublabel": "casas de entrenamiento", "pos": [410, 110], "size": [200, 64] },
+    { "id": "validation", "type": "frontend", "label": "validation", "sublabel": "casas de validación", "pos": [410, 264], "size": [200, 64] },
+    { "id": "free-21", "type": "external", "label": "Día 21", "sublabel": "de nadie", "pos": [646, 270], "size": [88, 52] },
+    { "id": "e1", "type": "backend", "label": "e1", "sublabel": "casas de entrenamiento", "pos": [770, 110], "size": [200, 64] },
+    { "id": "e2", "type": "cloud", "label": "e2", "sublabel": "casas de prueba", "pos": [770, 264], "size": [200, 64] },
+    { "id": "final", "type": "security", "label": "study final", "sublabel": "con la selección en Git", "pos": [770, 404], "size": [200, 64] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Días 1 a 13 de cada mes", "pad": 24, "wraps": ["train"] },
+    { "kind": "region", "label": "Días 15 a 20", "pad": 24, "wraps": ["e0", "validation"] },
+    { "kind": "security-group", "label": "Días 22 a 28, con candado", "pad": 24, "wraps": ["e1", "e2"] }
+  ],
+  "connections": [
+    { "id": "new-days", "from": "train", "to": "e0", "label": "otros días" },
+    { "id": "test-days", "from": "e0", "to": "e1", "label": "otros días" },
+    { "id": "new-homes", "from": "e1", "to": "e2", "label": "otras casas", "labelAt": [914, 222], "fromSide": "bottom", "toSide": "top" },
+    { "id": "open", "from": "final", "to": "e2", "label": "abre", "variant": "security", "fromSide": "top", "toSide": "bottom" }
+  ]
+}
