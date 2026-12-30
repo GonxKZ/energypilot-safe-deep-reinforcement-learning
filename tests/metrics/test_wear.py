@@ -74,6 +74,15 @@ def test_many_short_cycles_take_less_life_than_a_deep_one() -> None:
     assert measure("battery_life", short, short_bank) == pytest.approx([21 * 4 * 5.24e-4 * 0.2**2.03])
 
 
+def test_only_the_way_down_spends_life() -> None:
+    """Xu and others, arXiv 1707.04567, section III: a way down costs as much as the whole cycle, and a way up nothing."""
+    empty, full = (with_batteries(still_bank(rows=2), start_kwh=np.array([[kwh]])) for kwh in (1.0, 9.0))
+    up, down = play(empty, [(4 / 0.9, 0.0)] * 2), play(full, [(-3.6, 0.0)] * 2)
+
+    assert measure("battery_life", up, empty) == [0.0]
+    assert measure("battery_life", down, full) == pytest.approx([84 * 5.24e-4 * 0.8**2.03])
+
+
 def test_only_the_homes_with_a_battery_count() -> None:
     size = np.array([[10.0, 0.0]])
     bank = still_bank(homes=2, rows=2)
