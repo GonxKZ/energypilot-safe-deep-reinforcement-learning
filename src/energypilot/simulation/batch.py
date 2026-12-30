@@ -66,7 +66,8 @@ class BatchSimulator:
         state.row[copies] = t
         state.battery_kwh[copies] = bank.batteries.start_kwh[g] if start.battery_kwh is None else start.battery_kwh
         state.battery_full_kwh[copies] = bank.batteries.capacity_kwh[g]
-        state.net_kw[copies] = bank.series.load_kw[g, t - 1] - bank.series.pv_kw[g, t - 1]
+        demand = bank.series.load_kw[g, t - 1] - bank.series.pv_kw[g, t - 1]
+        state.net_kw[copies] = np.where(bank.series.grid_up[g, t - 1], demand, 0.0)
         state.peak_kw[copies] = 0.0 if start.peak_kw is None else start.peak_kw
         held = np.zeros((copies.size, *state.device_kwh.shape[1:]))
         sessions = bank.devices

@@ -13,6 +13,7 @@ from energypilot.contracts.scenario import Faults, ScenarioBank
 from energypilot.contracts.simulation import Simulator, Start
 from energypilot.simulation.batch import BatchSimulator
 from tests.contracts.banks import APPLIANCE, CAR, still_bank, with_batteries, with_devices, with_series, with_session
+from tests.contracts.compare import arrays_of
 from tests.contracts.doubles import NoForecast
 
 
@@ -134,12 +135,15 @@ def test_a_control_sees_what_each_device_is_and_what_was_declared() -> None:
 
 
 def test_a_view_does_not_change_when_the_simulator_goes_on() -> None:
-    simulator = simulator_of(still_bank())
-    view = simulator.view()
+    """A control may keep what it saw, to learn from it later."""
+    bank = with_session(with_series(still_bank(), load_kw=2.0), first=24, rows=5, arrival=10.0, target=30.0)
+    simulator = simulator_of(with_batteries(bank, capacity_loss=0.01))
+    seen = arrays_of(simulator.view())
+    before = {name: array.copy() for name, array in seen.items()}
 
-    simulator.advance(order(), powers(battery=3.0))
+    simulator.advance(order(), powers(battery=2.0, car=4.0))
 
-    assert (view.row.item(), view.batteries.stored_kwh.item(), view.last_net_kw.item()) == (24, 5.0, 0.0)
+    assert [name for name in seen if not np.array_equal(seen[name], before[name])] == []
 
 
 @pytest.mark.parametrize(
@@ -310,6 +314,13 @@ def test_the_deadline_uses_the_departure_that_was_declared() -> None:
     assert simulator_of(bank).limits().deadline_low_kw[0, 0, CAR] == pytest.approx(5.5)
 
 
+def test_a_rounding_error_does_not_leave_a_car_almost_full() -> None:
+    """It has room for exactly the least power of its charger."""
+    simulator = simulator_of(with_session(still_bank(), first=24, rows=5, arrival=40 - 0.8 * 1.4, target=40.0))
+
+    assert simulator.limits().unit_high_kw[0, 0, 1 + CAR] == pytest.approx(1.4)
+
+
 def test_an_absent_device_has_no_room() -> None:
     limits = simulator_of(still_bank()).limits()
 
@@ -362,6 +373,19 @@ def test_during_a_cut_nothing_is_bought_or_sold() -> None:
 
     assert (short.net_kw.item(), short.unserved_kwh.item()) == (0.0, 0.5)
     assert (spare.net_kw.item(), spare.unserved_kwh.item()) == (0.0, 0.0)
+
+
+def test_a_copy_placed_after_a_cut_sees_the_same_as_one_that_was_there() -> None:
+    up = np.ones((72, 1), np.bool_)
+    up[25] = False
+    simulator = simulator_of(with_series(still_bank(), load_kw=3.0, grid_up=up))
+    simulator.place(np.array([0]), Start(scenario=np.array([0]), row=np.array([25])))
+    simulator.advance(order(), powers())
+    was_there = simulator.view().last_net_kw.item()
+
+    simulator.place(np.array([0]), Start(scenario=np.array([0]), row=np.array([26])))
+
+    assert simulator.view().last_net_kw.item() == was_there == 0.0
 
 
 def test_the_peak_starts_again_with_the_billing_period() -> None:
