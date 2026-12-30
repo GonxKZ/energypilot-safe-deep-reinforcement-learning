@@ -106,6 +106,27 @@ COMPONENT = Component("dice", Settings, lambda _: Dice())
     assert scores["seed"].unique().to_list() == [7]
 
 
+def test_a_setting_with_several_values_goes_from_the_file_to_the_table(written: Path, offer: Offer) -> None:
+    offer(
+        "controllers",
+        "stepped.py",
+        """
+from energypilot.controllers.idle import Idle
+from energypilot.registry import Component, Settings
+
+class Steps(Settings):
+    steps_kw: tuple[float, ...] = ()
+
+COMPONENT = Component("stepped", Steps, lambda _: Idle())
+""",
+    )
+    written.write_text(CONFIG.replace("name: idle", "name: stepped, settings: { steps_kw: [1, 2.5] }"))
+
+    _, _, scores = played(written)
+
+    assert scores["method"][0] == "stepped (steps_kw=[1.0, 2.5])"
+
+
 def test_a_bound_plays_the_plan_of_its_oracle(written: Path, offer: Offer) -> None:
     offer("oracles", "replay.py", REPLAY)
     written.write_text(CONFIG + "oracles: [{ name: replay }]")

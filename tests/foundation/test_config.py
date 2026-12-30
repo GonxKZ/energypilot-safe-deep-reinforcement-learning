@@ -1,5 +1,6 @@
 """A configuration is checked before anything runs, and the message says where to look."""
 
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 
@@ -99,6 +100,7 @@ def bomb(levels: int) -> str:
         pytest.param("seed: 1\nx: [!!int '']", "2:5: '' is not a valid int", id="a number without digits"),
         pytest.param("? !!float '_'\n: 1", "1:3: '_' is not a valid float", id="nor in a key"),
         pytest.param(r'seed: "\UFFFFFFFF"', "Python int too large", id="a character that does not exist"),
+        pytest.param(r'seed: "\U00110000"', "chr() arg not in range", id="nor the one after the last"),
         pytest.param(r'seed: "\ud800"', "it has a text with characters that do not exist", id="half a character"),
         pytest.param("seed: !!binary /w==", "it has a text with characters that do not exist", id="bytes that are not text"),
         pytest.param("? [seed]\n: 1", "1:3: found unhashable key", id="a list as a key"),
@@ -201,6 +203,28 @@ def test_but_not_between_quotes(written: Path, offer: Offer) -> None:
     told = refused(written, 'controllers: [{ name: priced, settings: { price: "3e-4" } }]')
 
     assert told == "controllers[0].settings.price: Input should be a valid number"
+
+
+DATED = """
+from datetime import date
+from energypilot.registry import Component, Settings
+
+class Dated(Settings):
+    first_day: date
+
+COMPONENT = Component("dated", Dated, lambda settings: settings.first_day)
+"""
+
+
+def test_a_date_needs_no_quotes(written: Path, offer: Offer) -> None:
+    offer("controllers", "dated.py", DATED)
+    dated = "{ name: dated, settings: { first_day: 2026-02-01 } }"
+
+    written.write_text(f"controllers: [{dated}]")
+    assert load(written, Match).controllers[0].settings == {"first_day": "2026-02-01"}
+
+    written.write_text(dated)
+    assert load_choice(written, "energypilot.controllers").make("energypilot.controllers") == date(2026, 2, 1)
 
 
 def test_folders_come_from_the_environment_or_stay_under_the_working_directory(monkeypatch: pytest.MonkeyPatch) -> None:
