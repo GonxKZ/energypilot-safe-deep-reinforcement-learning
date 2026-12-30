@@ -5,6 +5,7 @@ from math import inf, nan
 import numpy as np
 import pytest
 
+from energypilot.contracts.control import Controller
 from energypilot.contracts.scenario import ScenarioBank
 from energypilot.contracts.simulation import StepRecord
 from energypilot.registry import Choice
@@ -26,7 +27,7 @@ def test_with_deadlines_it_also_fulfils_the_contract_of_a_layer() -> None:
 
 @pytest.mark.parametrize("deadline", [False, True])
 @pytest.mark.parametrize("control", [Swing(), Wild(), rule("self-consumption")], ids=lambda control: control.name)
-def test_everything_that_leaves_the_filter_flows(control: Swing, deadline: bool) -> None:
+def test_everything_that_leaves_the_filter_flows(control: Controller, deadline: bool) -> None:
     done = run_episodes(simulate(narrow_community()), control, layer(deadline=deadline))
 
     live = done.flows.live

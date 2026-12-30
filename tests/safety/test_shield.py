@@ -95,7 +95,7 @@ def test_only_the_copies_with_a_reason_change_hands() -> None:
 
 
 def test_without_a_fallback_it_only_filters() -> None:
-    done: Any = run_episodes(simulate(narrow(1.0)), Asks(lambda _: 4.0, trusted=lambda _: False), shield())
+    done = run_episodes(simulate(narrow(1.0)), Asks(lambda _: 4.0, trusted=lambda _: False), shield())
 
     assert not done.ruling.replaced.any()
     assert done.flows.unit_kw[0, 0, 0, 0] == pytest.approx(1.0)
