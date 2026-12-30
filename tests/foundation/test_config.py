@@ -80,7 +80,7 @@ def bomb(levels: int) -> str:
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        pytest.param("seed: !!python/object/apply:os.system [ls]", "1:7: could not determine a constructor", id="an order"),
+        pytest.param("seed: !!python/object/apply:os.system [ls]", "1:7: could not determine a constructor", id="a command"),
         pytest.param(bomb(30), "it has too many values, counting every use of its aliases", id="aliases that multiply"),
         pytest.param(bomb(5) + "\nseed: !!pairs [? [*l4, *l4] : 1]", "it has too many values", id="aliases inside a key"),
         pytest.param("seed: &again [*again]", "it has too many values, counting every use", id="a list inside itself"),

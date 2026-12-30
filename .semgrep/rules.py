@@ -29,11 +29,11 @@ config = yaml.unsafe_load("a: 1")
 # ok: yaml-that-builds-objects
 config = yaml.safe_load("a: 1")
 
-# ruleid: order-through-a-shell
+# ruleid: command-through-a-shell
 subprocess.run("git status", shell=True)
-# ruleid: order-through-a-shell
+# ruleid: command-through-a-shell
 os.system("git status")
-# ok: order-through-a-shell
+# ok: command-through-a-shell
 subprocess.run(["git", "status"], check=True)
 
 # ruleid: path-of-one-machine

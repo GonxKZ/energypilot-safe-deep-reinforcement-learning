@@ -28,7 +28,7 @@ FOLDERS = (
 
 
 class MissingData(Exception):
-    """A component needs files that are not on this machine. The message names them and the order that brings them."""
+    """A component needs files that are not on this machine. The message names them and the command that brings them."""
 
 
 class ComponentError(Exception):

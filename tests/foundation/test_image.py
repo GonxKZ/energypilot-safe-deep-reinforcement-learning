@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import Order
+from tests.conftest import Run
 
 type Box = Callable[..., str]
 
@@ -30,8 +30,8 @@ def box() -> Iterator[Box]:
 
 
 @pytest.mark.integration
-def test_it_says_the_same_as_the_program(box: Box, order: Order) -> None:
-    assert box() == order("demo")[1]
+def test_it_says_the_same_as_the_program(box: Box, run: Run) -> None:
+    assert box() == run("demo")[1]
 
 
 @pytest.mark.integration
@@ -40,8 +40,8 @@ def test_it_does_not_run_as_root(box: Box) -> None:
 
 
 @pytest.mark.integration
-def test_it_also_runs_where_nothing_can_be_written(box: Box, order: Order) -> None:
-    assert box("--read-only") == order("demo")[1]
+def test_it_also_runs_where_nothing_can_be_written(box: Box, run: Run) -> None:
+    assert box("--read-only") == run("demo")[1]
 
 
 @pytest.mark.integration

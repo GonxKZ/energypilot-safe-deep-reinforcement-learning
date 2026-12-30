@@ -9,7 +9,7 @@ import pytest
 from energypilot.commands.demo import usual
 from energypilot.commands.evaluate import Evaluation
 from energypilot.config import load
-from tests.conftest import Order
+from tests.conftest import Run
 
 ROOT = Path(__file__).parents[2]
 
@@ -58,7 +58,7 @@ def test_its_file_and_its_code_say_the_same() -> None:
     assert load(ROOT / "configs" / "demo.yaml", Evaluation) == usual()
 
 
-def test_it_can_play_another_configuration(order: Order, tmp_path: Path) -> None:
+def test_it_can_play_another_configuration(run: Run, tmp_path: Path) -> None:
     path = tmp_path / "small.yaml"
     path.write_text("""
 scenario: { name: synthetic, settings: { scenarios: 1, homes: 2, days: 1 } }
@@ -67,16 +67,16 @@ controllers: [{ name: idle }]
 safety: { name: boxes }
 """)
 
-    code, told, _ = order("demo", "--config", str(path))
+    code, told, _ = run("demo", "--config", str(path))
 
     assert code == 0
     assert "1 scenario of 1 day, 2 homes each" in told
 
 
 @pytest.mark.parametrize("saved", [True, False])
-def test_it_only_writes_where_it_is_told(order: Order, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, saved: bool) -> None:
+def test_it_only_writes_where_it_is_told(run: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, saved: bool) -> None:
     monkeypatch.chdir(tmp_path)
 
-    order("demo", *(["--output", "mine"] if saved else []))
+    run("demo", *(["--output", "mine"] if saved else []))
 
     assert [path.name for path in tmp_path.iterdir()] == (["mine"] if saved else [])

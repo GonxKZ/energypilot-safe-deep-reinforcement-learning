@@ -93,7 +93,7 @@ select = [
 ]
 ignore = [
   "N818",    # MissingData tells what is missing better than MissingDataError
-  "PLC0415", # PyTorch, CityLearn and pvlib load inside the order that needs them, so that the others start at once
+  "PLC0415", # PyTorch, CityLearn and pvlib load inside the command that needs them, so that the others start at once
   "PLR2004", # hours of a day and column positions read better as numbers
   "TRY003",  # every message is written where it is raised
 ]

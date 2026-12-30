@@ -27,10 +27,10 @@ def source(package: Path = PACKAGE) -> dict[str, JsonValue]:
     return {"commit": _git(package, "rev-parse", "HEAD"), "clean": _git(package, "status", "--porcelain") == ""}
 
 
-def _git(folder: Path, *order: str) -> str | None:
+def _git(folder: Path, *arguments: str) -> str | None:
     try:
-        # The orders are written in this file and no shell reads them. Where git is depends on the machine.
-        done = subprocess.run(["git", "-C", folder, *order], capture_output=True, text=True, check=True)  # nosec B603 B607
+        # The arguments are written in this file and no shell reads them. Where git is depends on the machine.
+        done = subprocess.run(["git", "-C", folder, *arguments], capture_output=True, text=True, check=True)  # nosec B603 B607
     except (OSError, subprocess.CalledProcessError):
         return None
     return done.stdout.strip()

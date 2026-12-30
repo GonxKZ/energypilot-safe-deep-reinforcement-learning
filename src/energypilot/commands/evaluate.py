@@ -171,7 +171,7 @@ def play(config: Evaluation, name: str, runs: Path | None) -> None:
 
 def register(app: typer.Typer) -> None:
     @app.command("evaluate")
-    def order(
+    def command(
         config: Annotated[Path, typer.Option(help="File with the scenario, the controls and the safety layer.")],
         output: Annotated[
             Path | None, typer.Option(help="Where to leave the run. By default, $ENERGYPILOT_RUNS or runs.")

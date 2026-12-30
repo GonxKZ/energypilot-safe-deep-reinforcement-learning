@@ -32,10 +32,10 @@ rules:
       - pattern: yaml.full_load(...)
       - pattern: yaml.unsafe_load(...)
 
-  - id: order-through-a-shell
+  - id: command-through-a-shell
     languages: [python]
     severity: ERROR
-    message: A shell reads the whole order again, with its quotes and semicolons. Give subprocess a list and no shell.
+    message: A shell reads the whole command again, with its quotes and semicolons. Give subprocess a list and no shell.
     pattern-either:
       - pattern: subprocess.$CALL(..., shell=True, ...)
       - pattern: os.system(...)

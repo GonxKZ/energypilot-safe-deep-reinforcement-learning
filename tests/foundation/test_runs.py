@@ -63,7 +63,7 @@ def test_a_run_that_stops_says_why(tmp_path: Path, error: BaseException) -> None
     assert read(folder / "manifest.json")["duration_s"] >= 0
 
 
-def test_the_name_has_the_date_the_order_and_the_configuration(tmp_path: Path) -> None:
+def test_the_name_has_the_date_the_command_and_the_configuration(tmp_path: Path) -> None:
     names: list[str] = []
     for paint in (Paint(), Paint(), Paint(colour="blue")):
         with recorded("paint", paint, tmp_path) as folder:

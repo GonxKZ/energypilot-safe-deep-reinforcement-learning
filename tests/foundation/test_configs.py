@@ -15,12 +15,12 @@ OF_COMPONENTS = ("scenarios", "controllers", "safety", "studies")  # each file i
 
 
 def declared() -> dict[str, type[Settings]]:
-    """What the orders read, by the pattern of the files. Two orders may read the same if they agree on what it is."""
+    """What the commands read, by the pattern of the files. Two commands may read the same if they agree on what it is."""
     found: dict[str, type[Settings]] = {}
     for module in pkgutil.iter_modules(commands.__path__):
         files: dict[str, type[Settings]] = getattr(importlib.import_module(f"{commands.__name__}.{module.name}"), "CONFIGS", {})
         for pattern, shape in files.items():
-            assert found.setdefault(pattern, shape) is shape, f"two orders read {pattern} in a different way"
+            assert found.setdefault(pattern, shape) is shape, f"two commands read {pattern} in a different way"
     return found
 
 
@@ -33,7 +33,7 @@ def check(file: Path, configs: Path) -> None:
     shapes = [
         shape for pattern, shape in declared().items() if len(place.parts) == len(Path(pattern).parts) and place.match(pattern)
     ]
-    assert shapes, f"configs/{place} belongs to nobody: no order declares it in CONFIGS"
+    assert shapes, f"configs/{place} belongs to nobody: no command declares it in CONFIGS"
     for shape in shapes:
         load(file, shape)
 

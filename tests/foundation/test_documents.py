@@ -1,4 +1,4 @@
-"""The documents say the same as the code: what the orders print, the names, the links and the arrows of the drawing."""
+"""The documents say the same as the code: what the commands print, the names, the links and the arrows of the drawing."""
 
 import json
 import re
@@ -10,7 +10,7 @@ import pytest
 from energypilot.outcomes.reward import RewardSettings
 from energypilot.registry import FOLDERS
 from energypilot.scenarios.synthetic import SyntheticSettings
-from tests.conftest import Order
+from tests.conftest import Run
 from tests.foundation.test_imports import SOURCE, imported
 
 ROOT = Path(__file__).parents[2]
@@ -25,13 +25,13 @@ def test_the_readme_shows_the_demo() -> None:
 
 
 @pytest.mark.parametrize(("words", "shown"), SHOWN, ids=[words for words, _ in SHOWN])
-def test_an_order_prints_what_the_readme_shows(
-    order: Order, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, words: str, shown: str
+def test_a_command_prints_what_the_readme_shows(
+    run: Run, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, words: str, shown: str
 ) -> None:
     monkeypatch.chdir(ROOT)
     monkeypatch.setenv("ENERGYPILOT_RUNS", str(tmp_path))
 
-    code, printed, _ = order(*shlex.split(words))
+    code, printed, _ = run(*shlex.split(words))
 
     assert code == 0
     assert shown in printed
@@ -45,16 +45,16 @@ def test_every_link_to_a_file_leads_somewhere(document: Path) -> None:
     assert lost == []
 
 
-def test_every_order_of_make_that_somebody_names_exists() -> None:
+def test_every_target_of_make_that_somebody_names_exists() -> None:
     settings = [file for pattern in ("*.toml", ".*.yaml", ".github/**/*.y*ml", ".semgrep/*.yaml") for file in ROOT.glob(pattern)]
     there = set(re.findall(r"^([a-z]+):", (ROOT / "Makefile").read_text(), re.MULTILINE))
     named = {
-        (order, str(file.relative_to(ROOT)))
+        (target, str(file.relative_to(ROOT)))
         for file in [*DOCUMENTS, *settings]
-        for order in re.findall(r"(?:`|^|run: )make ([a-z]+)", file.read_text(), re.MULTILINE)
+        for target in re.findall(r"(?:`|^|run: )make ([a-z]+)", file.read_text(), re.MULTILINE)
     }
 
-    assert {"setup", "check", "security"} <= {order for order, _ in named}
+    assert {"setup", "check", "security"} <= {target for target, _ in named}
     assert [found for found in sorted(named) if found[0] not in there] == []
 
 

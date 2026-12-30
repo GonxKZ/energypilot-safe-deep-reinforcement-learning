@@ -22,7 +22,7 @@ def usual() -> Evaluation:
 
 def register(app: typer.Typer) -> None:
     @app.command("demo")
-    def order(
+    def command(
         config: Annotated[Path | None, typer.Option(help="Another evaluation to play, like configs/demo.yaml.")] = None,
         output: Annotated[Path | None, typer.Option(help="Where to leave the run. By default, nothing is written.")] = None,
     ) -> None:

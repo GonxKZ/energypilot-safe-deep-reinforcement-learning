@@ -1,4 +1,4 @@
-"""The command ``energypilot``. Its orders are the modules of ``commands``: a new file there is a new order."""
+"""The program ``energypilot``. Its commands are the modules of ``commands``: a new file there is a new command."""
 
 import importlib
 import pkgutil
@@ -13,7 +13,7 @@ from energypilot.registry import ComponentError, MissingData
 
 
 def main() -> None:
-    """Exit codes: 0 if all went well, 2 if the order or its configuration are wrong and 1 for any other failure."""
+    """Exit codes: 0 if all went well, 2 if the command or its configuration are wrong and 1 for any other failure."""
     app = typer.Typer(
         help="Compare controls for simulated energy communities.",
         no_args_is_help=True,

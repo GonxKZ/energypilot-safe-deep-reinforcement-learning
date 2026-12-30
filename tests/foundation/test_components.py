@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from energypilot.registry import FOLDERS, catalog
-from tests.conftest import Offer, Order
+from tests.conftest import Offer, Run
 
 LAZY = """
 from energypilot.registry import Component, Settings
@@ -17,8 +17,8 @@ COMPONENT = Component("lazy-rule", Lazy, lambda settings: None)
 """
 
 
-def test_the_list_has_every_component_with_its_settings(order: Order) -> None:
-    code, told, _ = order("components")
+def test_the_list_has_every_component_with_its_settings(run: Run) -> None:
+    code, told, _ = run("components")
 
     assert code == 0
     lines = {tuple(line.split()[:2]): line for line in told.splitlines()}
@@ -27,12 +27,12 @@ def test_the_list_has_every_component_with_its_settings(order: Order) -> None:
     assert {("forecasting", "persistence"), ("forecasting", "perfect"), ("safety", "boxes"), ("controllers", "idle")} < set(lines)
 
 
-def test_a_new_file_is_in_the_list_without_touching_anything_else(order: Order, offer: Offer) -> None:
-    assert "lazy-rule" not in order("components")[1]
+def test_a_new_file_is_in_the_list_without_touching_anything_else(run: Run, offer: Offer) -> None:
+    assert "lazy-rule" not in run("components")[1]
 
     offer("controllers", "lazy_rule.py", LAZY)
 
-    (line,) = [line for line in order("components")[1].splitlines() if "lazy-rule" in line]
+    (line,) = [line for line in run("components")[1].splitlines() if "lazy-rule" in line]
     assert line.split() == ["controllers", "lazy-rule", "hours=?", "excuse=siesta"]
 
 
@@ -46,7 +46,7 @@ def test_the_catalog_names_every_folder_even_those_that_nobody_has_written() -> 
     assert list(catalog()) == list(FOLDERS)
 
 
-def test_with_a_configuration_it_lists_only_what_that_uses(order: Order, tmp_path: Path) -> None:
+def test_with_a_configuration_it_lists_only_what_that_uses(run: Run, tmp_path: Path) -> None:
     path = tmp_path / "match.yaml"
     path.write_text("""
 scenario: { name: synthetic, settings: { days: 1 } }
@@ -55,7 +55,7 @@ controllers: [{ name: idle }]
 safety: { name: boxes }
 """)
 
-    code, told, _ = order("components", "--config", str(path))
+    code, told, _ = run("components", "--config", str(path))
 
     assert code == 0
     lines = {tuple(line.split()[:2]): line for line in told.splitlines()}
@@ -64,8 +64,8 @@ safety: { name: boxes }
     assert "homes=4" in lines["scenarios", "synthetic"]
 
 
-def test_with_a_folder_it_leaves_the_list_there_as_json(order: Order, tmp_path: Path) -> None:
-    code, _, _ = order("components", "--output", str(tmp_path / "lists"))
+def test_with_a_folder_it_leaves_the_list_there_as_json(run: Run, tmp_path: Path) -> None:
+    code, _, _ = run("components", "--output", str(tmp_path / "lists"))
 
     assert code == 0
     saved = json.loads((tmp_path / "lists" / "components.json").read_text())

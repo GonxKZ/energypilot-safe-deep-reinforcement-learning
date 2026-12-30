@@ -42,7 +42,7 @@ def used(config: Evaluation) -> list[Row]:
 
 def register(app: typer.Typer) -> None:
     @app.command("components")
-    def order(
+    def command(
         config: Annotated[Path | None, typer.Option(help="Tell only what this evaluation uses, with its settings.")] = None,
         output: Annotated[Path | None, typer.Option(help="Folder where the list is also left, in components.json.")] = None,
     ) -> None:

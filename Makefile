@@ -1,4 +1,4 @@
-# The orders of the project. The CI gives these same ones, so what passes here passes there.
+# The targets of the project. The CI runs these same ones, so what passes here passes there.
 
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c

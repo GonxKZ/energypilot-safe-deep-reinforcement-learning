@@ -15,7 +15,7 @@ from energypilot.cli import main
 settings.register_profile("default", settings.get_profile("default"), deadline=None)
 
 type Offer = Callable[[str, str, str], None]
-type Order = Callable[..., tuple[int, str, str]]
+type Run = Callable[..., tuple[int, str, str]]
 
 
 @pytest.fixture
@@ -47,17 +47,17 @@ def offer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Offer]:
 
 
 @pytest.fixture
-def order(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Order:
-    """Give an order as from a terminal, ``order("demo")``, and get its exit code, its output and its errors."""
+def run(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Run:
+    """Run a command as from a terminal, ``run("demo")``, and get its exit code, its output and its errors."""
 
-    def run(*words: str) -> tuple[int, str, str]:
+    def finish(*words: str) -> tuple[int, str, str]:
         monkeypatch.setattr(sys, "argv", ["energypilot", *words])
         with pytest.raises(SystemExit) as end:
             main()
         output, errors = capsys.readouterr()
         return int(end.value.code or 0), output, errors
 
-    return run
+    return finish
 
 
 def _extend(monkeypatch: pytest.MonkeyPatch, package: str, folder: Path) -> None:

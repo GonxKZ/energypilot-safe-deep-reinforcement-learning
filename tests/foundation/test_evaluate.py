@@ -15,7 +15,7 @@ from energypilot.outcomes.budgets import ServiceBudgets
 from energypilot.registry import Choice
 from energypilot.simulation.batch import BatchSimulator
 from energypilot.simulation.episode import run_episodes
-from tests.conftest import Offer, Order
+from tests.conftest import Offer, Run
 from tests.contracts.doubles import NoForecast
 
 CONFIG = """
@@ -155,8 +155,8 @@ def test_a_forecast_that_knows_the_future_is_told(written: Path) -> None:
     assert "perfect, which knows the future" in table(config, bank, scores)
 
 
-def test_a_saved_run_holds_the_table_and_its_origin(written: Path, tmp_path: Path, order: Order) -> None:
-    code, told, _ = order("evaluate", "--config", str(written), "--output", str(tmp_path / "mine"))
+def test_a_saved_run_holds_the_table_and_its_origin(written: Path, tmp_path: Path, run: Run) -> None:
+    code, told, _ = run("evaluate", "--config", str(written), "--output", str(tmp_path / "mine"))
 
     assert code == 0
     (folder,) = (tmp_path / "mine").iterdir()
