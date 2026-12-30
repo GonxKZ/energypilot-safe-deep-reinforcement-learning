@@ -1,15 +1,18 @@
 """What has to be true of any battery, car, demand and order. Hypothesis looks for the case that breaks it."""
 
 from dataclasses import replace
-from math import inf, nan
+from math import inf, nan, nextafter
 
 import numpy as np
+import pytest
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
+from energypilot.contracts.arrays import Floats
 from energypilot.contracts.control import Order
 from energypilot.contracts.simulation import Simulator, Start
 from energypilot.simulation.batch import BatchSimulator
+from energypilot.simulation.kernel import ROUNDING_KW
 from tests.contracts.banks import APPLIANCE, CAR, still_bank, with_batteries, with_devices, with_series, with_session
 from tests.contracts.doubles import NoForecast
 
@@ -128,14 +131,28 @@ def test_with_a_free_battery_a_home_buys_and_sells_only_what_does_not_fit_in_it(
 @given(communities(), st.tuples(*[st.floats(0, 1)] * 3))
 def test_every_power_inside_the_limits_flows_as_it_is_asked(simulator: Simulator, where: tuple[float, float, float]) -> None:
     limits = simulator.limits()
-    power = limits.unit_low_kw + np.array(where) * (limits.unit_high_kw - limits.unit_low_kw)
+
+    check_it_flows(simulator, limits.unit_low_kw + np.array(where) * (limits.unit_high_kw - limits.unit_low_kw))
+
+
+def check_it_flows(simulator: Simulator, power: Floats) -> None:
+    """Every unit moves what it is asked for, except a charger under its least power, which stays off."""
     least = simulator.bank.devices.least_kw
-    stays_off = (power[..., 1:] > 0) & (power[..., 1:] < least)
+    stays_off = (power[..., 1:] > 0) & (power[..., 1:] < least - ROUNDING_KW)
 
     flows = simulator.advance(NOTHING, power)
 
     assert np.abs(flows.unit_kw[..., 0] - power[..., 0]).max() < MILLIWATT
     assert np.abs(flows.unit_kw[..., 1:] - np.where(stays_off, 0.0, power[..., 1:])).max() < MILLIWATT
+
+
+@pytest.mark.parametrize("asked", [1.4, nextafter(1.4, 0.0), 1.39])
+def test_a_rounding_error_does_not_keep_a_charger_off(asked: float) -> None:
+    bank = with_session(still_bank(), first=24, rows=5, arrival=10.0, target=30.0)  # the charger starts at 1.4 kW
+    simulator = BatchSimulator(bank, NoForecast(), 1)
+    simulator.place(np.array([0]), Start(scenario=np.array([0])))
+
+    check_it_flows(simulator, np.array([[[0.0, asked, 0.0]]]))
 
 
 @given(communities(), st.tuples(*[st.booleans()] * 3))
