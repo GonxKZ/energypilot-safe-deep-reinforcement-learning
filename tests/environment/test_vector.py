@@ -73,22 +73,17 @@ def test_the_end_is_told_like_in_the_environments_of_gymnasium(bank: ScenarioBan
     same_step = {"autoreset_mode": AutoresetMode.SAME_STEP}
     theirs = gymnasium.make_vec("CartPole-v1", num_envs=2, vectorization_mode="sync", vector_kwargs=same_step)
 
-    def first_end(env: Any) -> dict[str, Any]:
+    def told_at_the_first_end(env: Any) -> dict[str, tuple[Any, ...]]:
+        """The keys of ``info`` and what kind of thing is behind each one."""
         env.reset(seed=0)
         env.action_space.seed(0)
         for _ in range(500):
             info: dict[str, Any] = env.step(env.action_space.sample())[4]
             if info:
-                return info
+                return {key: (type(x), getattr(x, "dtype", None), getattr(x, "ndim", None)) for key, x in info.items()}
         raise AssertionError("no episode ends")
 
-    usual, ours = first_end(theirs), first_end(pair(bank)[0])
-
-    assert usual.keys() == ours.keys()
-    for name, value in usual.items():
-        assert type(value) is type(ours[name]), name
-        if isinstance(value, np.ndarray):
-            assert (value.dtype, value.ndim) == (ours[name].dtype, ours[name].ndim), name
+    assert told_at_the_first_end(pair(bank)[0]) == told_at_the_first_end(theirs)
 
 
 def test_the_same_seed_begins_the_same_windows(bank: ScenarioBank) -> None:
