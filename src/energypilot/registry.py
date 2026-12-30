@@ -9,9 +9,10 @@ import importlib.util
 import pkgutil
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, Self, cast
 
 from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic_core import to_json
 
 FOLDERS = (
     "scenarios",
@@ -36,9 +37,17 @@ class ComponentError(Exception):
 
 
 class Settings(BaseModel):
-    """Base of every configuration: an unknown key is an error, numbers are finite and nothing changes after validation."""
+    """Base of every configuration: an unknown key is an error, numbers are finite and nothing changes after validation.
 
-    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+    Every value has to be of its type already: neither ``true`` nor ``"7"`` is a number, and 1 is not ``true``.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False, strict=True)
+
+    @classmethod
+    def from_raw(cls, raw: object) -> Self:
+        """What a file says, where there are no tuples, paths or dates. They are made from lists and texts, as in strict JSON."""
+        return cls.model_validate_json(to_json(raw))
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +57,7 @@ class Component[P: Settings, T]:
     build: Callable[[P], T]
 
     def make(self, raw: Mapping[str, JsonValue]) -> T:
-        return self.build(self.settings.model_validate(raw))
+        return self.build(self.settings.from_raw(raw))
 
 
 def discover(package: str) -> dict[str, Component[Settings, Any]]:

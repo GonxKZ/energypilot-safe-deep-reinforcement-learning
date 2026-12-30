@@ -57,7 +57,7 @@ def labels(config: Evaluation) -> list[str]:
 
 
 def _label(choice: Choice, package: str) -> str:
-    settings = choice.component(package).settings.model_validate(choice.settings)
+    settings = choice.component(package).settings.from_raw(choice.settings)
     changed = [f"{key}={value}" for key, value in settings.model_dump(mode="json", exclude_defaults=True).items()]
     return f"{choice.name} ({', '.join(changed)})" if changed else choice.name
 

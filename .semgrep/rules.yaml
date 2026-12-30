@@ -25,7 +25,7 @@ rules:
   - id: yaml-that-builds-objects
     languages: [python]
     severity: ERROR
-    message: Only yaml.safe_load reads a file without building the objects it names.
+    message: These build the objects that a file names. Use yaml.safe_load, or a reader that comes from SafeLoader.
     pattern-either:
       - pattern: yaml.load(...)
       - pattern: yaml.load_all(...)

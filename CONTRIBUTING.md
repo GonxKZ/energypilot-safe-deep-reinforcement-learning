@@ -31,7 +31,7 @@ COMPONENT = Component("night-charge", Settings, lambda _: Night())
 ```
 
 - **El archivo se llama como el componente**, con guiones bajos: este va en `controllers/night_charge.py`. Los que empiezan por `_` son auxiliares y nadie los busca.
-- Los ajustes son una clase que hereda de `Settings`. Lleva el tipo de cada campo y, si se puede, un valor por defecto.
+- Los ajustes son una clase que hereda de `Settings`. Lleva el tipo de cada campo y, si se puede, un valor por defecto. Lo que diga el archivo tiene que ser de ese tipo: ni `true` ni `"7"` valen como número. Una tupla se escribe como una lista, y una ruta o una fecha, como un texto.
 - Lo que tarda en cargar (PyTorch, CityLearn, pvlib) se importa dentro de la función que construye el componente. Si no, retrasaría todas las órdenes.
 - Si necesita un archivo que no está en el ordenador, lanza `MissingData` con el nombre del archivo y la orden que lo trae.
 

@@ -1,11 +1,14 @@
 """A component is a file: finding it, naming it and building it."""
 
+import re
 import sys
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
+from typing import Annotated, Any, Literal
 
 import pytest
-from pydantic import ValidationError
+from pydantic import Field, NonNegativeFloat, PositiveInt, ValidationError
 
 from energypilot.registry import Choice, ComponentError, Settings, discover
 
@@ -90,6 +93,66 @@ def test_a_component_that_cannot_be_imported_is_not_hidden(shop: Path) -> None:
 
     with pytest.raises(ModuleNotFoundError, match="a_library_that_nobody_installed"):
         discover("shop")
+
+
+type Share = Annotated[float, Field(ge=0, le=1)]
+
+
+class Price(Settings):
+    per_kwh: float = 0.25
+
+
+class Everything(Settings):
+    """One field of each kind that a configuration can have."""
+
+    days: PositiveInt = 1
+    price: NonNegativeFloat | None = None
+    share: Share = 0.5
+    limits: tuple[float, ...] = ()
+    prices: tuple[Price, ...] = ()
+    named: dict[str, int] = Field(default_factory=dict[str, int])
+    minutes: Literal[15, 60] = 60
+    quiet: bool = False
+    folder: Path = Path()
+    first_day: date = date(2026, 1, 1)
+
+
+@pytest.mark.parametrize(
+    ("raw", "key"),
+    [
+        ({"days": True}, "days"),
+        ({"days": "7"}, "days"),
+        ({"days": 7.0}, "days"),
+        ({"price": False}, "price"),
+        ({"price": "3.5"}, "price"),
+        ({"share": True}, "share"),
+        ({"share": "0.3"}, "share"),
+        ({"limits": [1, "2"]}, "limits.1"),
+        ({"prices": [{}, {"per_kwh": "0.3"}]}, "prices.1.per_kwh"),
+        ({"named": {"a": True}}, "named.a"),
+        ({"minutes": "60"}, "minutes"),
+        ({"quiet": 1}, "quiet"),
+        ({"quiet": "yes"}, "quiet"),
+    ],
+)
+def test_a_setting_of_another_type_is_not_turned_into_what_it_should_be(raw: dict[str, Any], key: str) -> None:
+    with pytest.raises(ValidationError, match=f"\n{re.escape(key)}\n") as error:
+        Everything.from_raw(raw)
+
+    assert error.value.error_count() == 1
+    with pytest.raises(ValidationError):
+        Everything.model_validate(raw)
+
+
+def test_what_a_file_has_no_way_to_write_is_made_from_what_it_can() -> None:
+    raw = {"price": 3, "limits": [1, 2.5], "prices": [{"per_kwh": 1}], "folder": "data/homes", "first_day": "2026-02-01"}
+
+    read = Everything.from_raw(raw)
+
+    assert read == Everything(
+        price=3.0, limits=(1.0, 2.5), prices=(Price(per_kwh=1.0),), folder=Path("data/homes"), first_day=date(2026, 2, 1)
+    )
+    assert Everything.from_raw(read.model_dump(mode="json")) == read
 
 
 @pytest.mark.parametrize("value", ["inf", "nan"])
