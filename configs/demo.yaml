@@ -1,0 +1,8 @@
+# What `energypilot demo` plays. An invented week, so it says nothing about real homes.
+scenario: { name: synthetic, settings: { scenarios: 4, days: 7 } }
+forecaster: { name: persistence }
+controllers: [{ name: idle }, { name: self-consumption }]
+oracles: [] # bounds: their plan is made with the future known, and then followed
+safety: { name: boxes }
+fallback: null # control that takes over when the safety layer asks for it
+seed: 0

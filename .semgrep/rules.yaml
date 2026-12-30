@@ -1,0 +1,53 @@
+# What must never be in the code. Every rule has its examples in rules.py: `make code` checks one against the other.
+rules:
+  - id: torch-load-without-weights-only
+    languages: [python]
+    severity: ERROR
+    message: A file of PyTorch can run code when it is opened. Use safetensors or, if it is not possible, weights_only=True.
+    patterns:
+      - pattern: torch.load(...)
+      - pattern-not: torch.load(..., weights_only=True, ...)
+
+  - id: pickle
+    languages: [python]
+    severity: ERROR
+    message: Opening a pickle runs whatever its author wrote. Use Parquet, JSON or safetensors.
+    pattern-either:
+      - pattern: import pickle
+      - pattern: from pickle import $NAME
+      - pattern: import cloudpickle
+      - pattern: import dill
+      - pattern: import joblib
+      - pattern: import shelve
+      - pattern: numpy.load(..., allow_pickle=True, ...)
+      - pattern: pandas.read_pickle(...)
+
+  - id: yaml-that-builds-objects
+    languages: [python]
+    severity: ERROR
+    message: These build the objects that a file names. Use yaml.safe_load, or a reader that comes from SafeLoader.
+    pattern-either:
+      - pattern: yaml.load(...)
+      - pattern: yaml.load_all(...)
+      - pattern: yaml.full_load(...)
+      - pattern: yaml.unsafe_load(...)
+
+  - id: command-through-a-shell
+    languages: [python]
+    severity: ERROR
+    message: A shell reads the whole command again, with its quotes and semicolons. Give subprocess a list and no shell.
+    pattern-either:
+      - pattern: subprocess.$CALL(..., shell=True, ...)
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+
+  - id: path-of-one-machine
+    languages: [python]
+    severity: ERROR
+    message: This path only exists on some machine. Take it from the configuration, from ENERGYPILOT_DATA or from ENERGYPILOT_RUNS.
+    patterns:
+      - pattern: |
+          "$PATH"
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: ^(/(home|Users|root|tmp|var|mnt|media|data|opt|srv)/|~/|[A-Za-z]:[\\/])

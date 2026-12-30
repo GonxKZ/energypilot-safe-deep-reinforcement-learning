@@ -10,23 +10,17 @@ __pycache__/
 htmlcov/
 
 # Builds
-build/
-dist/
-cmake-build-*/
-*.so
-*.o
-compile_commands.json
+/build/
+/dist/
 
-# Data, checkpoints and run output stay out of Git
-data/
-artifacts/
-checkpoints/
-mlruns/
+# Data, weights and runs stay out of Git. The folders are anchored: src/ may have one with the same name.
+/data/
+/runs/
 *.ckpt
-*.pt
 *.onnx
-*.safetensors
 *.parquet
+*.pt
+*.safetensors
 
 # Secrets and local settings
 .env

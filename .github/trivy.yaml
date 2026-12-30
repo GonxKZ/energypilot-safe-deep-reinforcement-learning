@@ -1,0 +1,11 @@
+# `make licences` fails with any licence that Trivy does not know as permissive and that is not here with its reason.
+severity: [UNKNOWN, MEDIUM, HIGH, CRITICAL]
+ignorefile: .github/trivyignore.yaml
+license:
+  ignored:
+    - MPL-2.0 # certifi and hypothesis: it covers their own files, and none of them is changed here
+    - PSF-2.0 # typing_extensions
+    - Python Software Foundation License # defusedxml and distlib, which only the tools bring
+    - BSD-2-Clause AND Apache-2.0 WITH LLVM-exception # llvmlite
+    # torch
+    - Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib

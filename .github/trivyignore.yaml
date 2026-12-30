@@ -1,0 +1,5 @@
+# What somebody has read and accepted, only where it is and with its reason.
+licenses:
+  - id: LGPL-3.0-only
+    paths: ["**/setuptools/_vendor/autocommand-*.dist-info/METADATA"]
+    statement: A copy that setuptools carries, and PyTorch installs setuptools. Nothing here imports it or gives it away.

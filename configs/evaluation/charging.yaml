@@ -1,0 +1,9 @@
+# Is it better to charge the car as soon as it comes, or to spread the charge over its stay? The first one meets the
+# dear hours and makes a higher peak. The homes are invented: this shows how to compare controls, not a result.
+scenario: { name: synthetic, settings: { scenarios: 12, days: 28 } }
+forecaster: { name: persistence }
+controllers:
+  - { name: idle }
+  - { name: self-consumption, settings: { charge: flat-out } }
+  - { name: self-consumption, settings: { charge: even } }
+safety: { name: boxes }
