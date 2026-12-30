@@ -72,6 +72,8 @@ def _window(bank: ScenarioBank, view: View, g: int) -> Window:
     period = np.concatenate([[0], np.cumsum(np.diff(left) >= 0)])
     kept = (1.0 - bank.batteries.self_discharge_per_hour) ** bank.step_hours
     plugged = devices.plugged[g, rows]
+    # At its reserve a battery still loses a little. The plan puts it back in the next row, if the battery can charge at all.
+    floor = np.where(battery.power_kw[g] > 0, np.minimum(battery.floor_kwh[g], battery.stored_kwh[g]) * kept, 0.0)
     return Window(
         load_kw=series.load_kw[g, rows],
         pv_kw=series.pv_kw[g, rows],
@@ -87,9 +89,7 @@ def _window(bank: ScenarioBank, view: View, g: int) -> Window:
         community_import_kw=series.community_import_kw[g, rows],
         community_export_kw=series.community_export_kw[g, rows],
         battery_kwh=battery.stored_kwh[g],
-        # A battery that stands still at its reserve goes slowly under it.
-        battery_floor_kwh=np.minimum(battery.floor_kwh[g], battery.stored_kwh[g])
-        * kept ** np.arange(1, period.size + 1)[:, None],
+        battery_floor_kwh=np.broadcast_to(floor, plugged.shape[:2]),
         battery_full_kwh=battery.full_kwh[g],
         device_kwh=view.devices.stored_kwh[g],
         device_least_kw=view.devices.least_kw[g],

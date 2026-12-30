@@ -72,6 +72,22 @@ def test_every_billing_period_pays_its_own_peak() -> None:
     assert plan.objective[0] == pytest.approx(energy + 5.0 * (3.0 + 4.0 + 2.5))
 
 
+def test_a_plan_does_not_spend_the_reserve_however_long_it_is() -> None:
+    """At its reserve of 1 kWh the battery loses a hundredth in an hour. It has to put it back before it loses any more."""
+    dear = np.where(np.arange(72) % 8 < 4, 0.50, 0.20)
+    bank = with_batteries(with_series(still_bank(), load_kw=1.0, buy=dear), self_discharge_per_hour=0.01)
+
+    stored = oracle("window-lp").solve(bank).stored_kwh[0, 24:48, 0, 0]
+
+    assert stored.min() == pytest.approx(0.99)
+
+
+def test_a_battery_that_cannot_charge_does_lose_its_reserve() -> None:
+    bank = with_batteries(still_bank(), power_kw=np.zeros((1, 1)), start_kwh=np.ones((1, 1)), self_discharge_per_hour=0.01)
+
+    assert oracle("window-lp").solve(bank).stored_kwh[0, 47, 0, 0] == pytest.approx(0.99**24)
+
+
 def test_it_knows_the_future() -> None:
     bank: ScenarioBank = lone_battery()
 
