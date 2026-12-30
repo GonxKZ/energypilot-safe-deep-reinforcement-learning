@@ -158,6 +158,22 @@ def test_a_file_that_cannot_be_read_is_told_by_its_name(tmp_path: Path) -> None:
         load(tmp_path / "old.yaml", Match)
 
 
+class Nicknamed(Choice):
+    nickname: str = "nobody"
+
+
+class Team(Settings):
+    players: tuple[Annotated[Nicknamed, offered_by("energypilot.controllers")], ...]
+
+
+def test_what_a_command_adds_to_a_component_is_kept(written: Path) -> None:
+    written.write_text("players: [{ name: self-consumption, nickname: lazy }]")
+
+    (player,) = load(written, Team).players
+
+    assert player == Nicknamed(name="self-consumption", nickname="lazy", settings={"charge": "even"})
+
+
 def test_a_file_can_hold_a_single_component(written: Path) -> None:
     written.write_text("name: self-consumption\nsettings: { charge: flat-out }")
     assert load_choice(written, "energypilot.controllers") == Choice(name="self-consumption", settings={"charge": "flat-out"})

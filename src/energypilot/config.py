@@ -143,7 +143,7 @@ def _complete(package: str, choice: Choice) -> Choice:
     except ValidationError as error:
         found = [(("settings", *one["loc"]), one["type"], one["msg"], one["input"]) for one in error.errors()]
         raise _wrong(choice, found) from None
-    return Choice(name=choice.name, settings=settings.model_dump(mode="json"))
+    return choice.model_copy(update={"settings": settings.model_dump(mode="json")})
 
 
 def _wrong(choice: Choice, errors: list[tuple[tuple[int | str, ...], Any, str, Any]]) -> ValidationError:

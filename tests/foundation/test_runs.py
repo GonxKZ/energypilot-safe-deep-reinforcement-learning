@@ -1,6 +1,7 @@
 """The folder of a run: complete if it finishes, and honest if it does not."""
 
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -12,6 +13,7 @@ import pytest
 from energypilot import provenance
 from energypilot.registry import Settings
 from energypilot.runs import recorded, write_json, write_whole
+from tests.conftest import Run
 from tests.contracts.banks import still_bank
 
 
@@ -39,6 +41,7 @@ def test_a_finished_run_tells_everything_about_itself(tmp_path: Path) -> None:
     assert manifest["precision"] == "float64"
     assert manifest["duration_s"] >= 0
     assert manifest["memory_mb"] > 1
+    assert manifest["largest_child_mb"] > 1  # that of git, at least
     assert {"started", "commit", "clean", "processor", "cores", "gpus", "frequency_ghz"} < set(manifest)
 
 
@@ -75,6 +78,29 @@ def test_the_name_has_the_date_the_command_and_the_configuration(tmp_path: Path)
     assert first[0].isdecimal()
     assert first[2] == "paint"
     assert first[3] == again[3] != other[3]
+
+
+@pytest.mark.parametrize("where", ["--config", "--output", "ENERGYPILOT_RUNS"])
+def test_a_name_that_is_not_text_is_refused_before_anything_is_written(
+    run: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    """Old disks have names in Latin-1, and Linux takes them."""
+    strange = os.fsdecode(os.fsencode(tmp_path) + b"/Pe\xf1iscola")
+    usual = Path(__file__).parents[2] / "configs" / "demo.yaml"
+    paths = {"--config": str(usual), "--output": str(tmp_path / "runs")}
+    if where == "--config":
+        Path(strange).write_bytes(usual.read_bytes())
+    if where == "ENERGYPILOT_RUNS":
+        monkeypatch.setenv(where, strange)
+        del paths["--output"]
+    else:
+        paths[where] = strange
+
+    code, told, errors = run("evaluate", *(word for pair in paths.items() for word in pair))
+
+    assert (code, told) == (2, "")
+    assert errors == f"error: {tmp_path}/Pe\\udcf1iscola: the name of a file or folder has to be valid UTF-8\n"
+    assert [path for path in tmp_path.iterdir() if path.is_dir()] == []
 
 
 @pytest.mark.parametrize("inside", ["", "runs"])

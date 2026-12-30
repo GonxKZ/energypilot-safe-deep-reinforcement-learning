@@ -121,17 +121,36 @@ def imports(package: str) -> set[str]:
     return paths - {package}
 
 
+def leads(start: str, end: str, boxes: set[str]) -> bool:
+    """Whether one imports the other, by itself or through modules that have no box of their own in the drawing."""
+    waiting, seen = [start], {start}
+    while waiting:
+        used = imports(waiting.pop()) - seen
+        if end in used:
+            return True
+        seen |= used
+        waiting += used - boxes
+    return False
+
+
 def test_every_arrow_of_the_drawing_is_an_import() -> None:
     drawn = json.loads(DRAWING.read_text())
+    boxes = {box["id"] for box in drawn["components"]}
     arrows = [(arrow["from"], arrow["to"], arrow.get("variant")) for arrow in drawn["connections"]]
 
     assert arrows
     for start, end, variant in arrows:
         # The registry imports nothing by its name: it reads the folders of the components. That arrow is a dashed one.
-        found = end in FOLDERS if (start, variant) == ("registry", "dashed") else end in imports(start)
+        found = end in FOLDERS if (start, variant) == ("registry", "dashed") else leads(start, end, boxes)
         assert found, f"{start} does not use {end}"
     for region in drawn["boundaries"]:
         assert all("contracts" in imports(package) for package in region["wraps"])
+
+
+def test_an_arrow_does_not_jump_over_another_box() -> None:
+    assert leads("commands", "simulation", {"commands", "simulation"})  # through ``evaluation``
+    assert not leads("commands", "simulation", {"commands", "simulation", "evaluation"})
+    assert not leads("contracts", "commands", set())
 
 
 def test_the_picture_comes_from_the_drawing() -> None:

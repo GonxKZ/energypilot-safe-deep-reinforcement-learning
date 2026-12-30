@@ -6,7 +6,7 @@ from typing import Annotated, Any
 import typer
 from pydantic import JsonValue
 
-from energypilot.commands.evaluate import Evaluation
+from energypilot.commands.evaluate import Evaluation, candidates
 from energypilot.config import load
 from energypilot.registry import Component, Settings, catalog
 from energypilot.runs import write_json
@@ -28,16 +28,17 @@ def _defaults(component: Component[Settings, Any]) -> dict[str, JsonValue]:
 
 
 def used(config: Evaluation) -> list[Row]:
-    """The components of an evaluation, with all their settings."""
+    """The components of an evaluation, with all their settings, also those that only one of its controls has."""
+    everybody = candidates(config)
     chosen = [
         ("scenarios", config.scenario),
-        ("forecasting", config.forecaster),
-        *(("controllers", choice) for choice in config.controllers),
-        *(("oracles", choice) for choice in config.oracles),
-        ("safety", config.safety),
-        *([("controllers", config.fallback)] if config.fallback else []),
+        *(("forecasting", one.forecaster) for one in everybody),
+        *(("oracles" if one.oracle else "controllers", one.control) for one in everybody),
+        *(("safety", one.safety) for one in everybody),
+        *(("controllers", one.fallback) for one in everybody if one.fallback),
     ]
-    return [(folder, choice.name, choice.settings) for folder, choice in chosen]
+    rows: list[Row] = [(folder, choice.name, choice.settings) for folder, choice in chosen]
+    return [row for i, row in enumerate(rows) if row not in rows[:i]]
 
 
 def register(app: typer.Typer) -> None:

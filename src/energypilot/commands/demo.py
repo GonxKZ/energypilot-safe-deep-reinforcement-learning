@@ -5,8 +5,9 @@ from typing import Annotated
 
 import typer
 
-from energypilot.commands.evaluate import Evaluation, play
+from energypilot.commands.evaluate import Comparison, Evaluation, Rival, play
 from energypilot.config import load
+from energypilot.outcomes.budgets import Budgets
 from energypilot.registry import Choice
 
 
@@ -15,8 +16,9 @@ def usual() -> Evaluation:
     return Evaluation(
         scenario=Choice(name="synthetic", settings={"scenarios": 4, "days": 7}),
         forecaster=Choice(name="persistence"),
-        controllers=(Choice(name="idle"), Choice(name="self-consumption")),
+        controllers=(Rival(name="idle"), Rival(name="self-consumption")),
         safety=Choice(name="boxes"),
+        compare=Comparison(reference="idle", budgets=Budgets(service_kwh=0.5, request_kwh=1.0)),
     )
 
 

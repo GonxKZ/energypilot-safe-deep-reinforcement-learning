@@ -6,3 +6,8 @@ oracles: [] # bounds: their plan is made with the future known, and then followe
 safety: { name: boxes }
 fallback: null # control that takes over when the safety layer asks for it
 seed: 0
+compare: # who pays less than the reference, and how sure that is
+  reference: idle
+  budgets: { service_kwh: 0.5, request_kwh: 1.0 } # per home and week, or the file that has them
+  plan: null # the best plan known, if one of the oracles makes it
+  unit: block # stretches of time are drawn again for the intervals. For new homes, community

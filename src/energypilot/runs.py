@@ -15,6 +15,7 @@ from time import perf_counter
 from pydantic import JsonValue
 
 from energypilot import provenance
+from energypilot.config import ConfigError
 from energypilot.contracts.scenario import ScenarioBank
 from energypilot.registry import Settings
 
@@ -46,10 +47,15 @@ def recorded(
     banks: Sequence[ScenarioBank] = (),
 ) -> Generator[Path]:
     """Open a new folder inside ``runs`` and give its path. At the end it says whether the run finished or why not."""
-    settings = config.model_dump(mode="json")
+    settings, words = config.model_dump(mode="json"), ["energypilot", *sys.argv[1:]]
+    for word in (*words, str(runs)):
+        try:
+            word.encode()
+        except UnicodeEncodeError:  # Linux takes any bytes for a name, and neither JSON nor Parquet do
+            raise ConfigError(f"{word}: the name of a file or folder has to be valid UTF-8") from None
     began, folder = perf_counter(), _new_folder(runs, name, settings)
     manifest: dict[str, JsonValue] = {
-        "command": shlex.join(["energypilot", *sys.argv[1:]]),
+        "command": shlex.join(words),
         "started": datetime.now().astimezone().isoformat(timespec="seconds"),
         **provenance.source(),
         "seeds": list(seeds),
@@ -73,10 +79,15 @@ def recorded(
         spent: dict[str, JsonValue] = {
             "duration_s": round(perf_counter() - began, 3),
             "frequency_ghz": pace.mean_ghz and round(pace.mean_ghz, 3),
-            "memory_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024,  # the peak; Linux gives it in KiB
+            "memory_mb": _most_memory(resource.RUSAGE_SELF),
+            "largest_child_mb": _most_memory(resource.RUSAGE_CHILDREN),  # of the processes that it started, one by one
         }
         write_json(folder / "manifest.json", manifest | spent)
         write_json(folder / "status.json", status)
+
+
+def _most_memory(whose: int) -> int:
+    return resource.getrusage(whose).ru_maxrss // 1024  # Linux gives it in KiB
 
 
 def _new_folder(runs: Path, name: str, settings: dict[str, JsonValue]) -> Path:

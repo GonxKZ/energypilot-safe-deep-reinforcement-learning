@@ -64,6 +64,29 @@ safety: { name: boxes }
     assert "homes=4" in lines["scenarios", "synthetic"]
 
 
+def test_the_pieces_that_only_one_control_uses_are_also_listed_and_once(run: Run, tmp_path: Path) -> None:
+    path = tmp_path / "match.yaml"
+    path.write_text("""
+scenario: { name: synthetic }
+forecaster: { name: persistence }
+controllers:
+  - { name: self-consumption }
+  - { name: self-consumption, method: other, forecaster: { name: perfect }, fallback: { name: idle } }
+safety: { name: boxes }
+""")
+
+    _, told, _ = run("components", "--config", str(path))
+
+    assert [tuple(line.split()[:2]) for line in told.splitlines()] == [
+        ("scenarios", "synthetic"),
+        ("forecasting", "persistence"),
+        ("forecasting", "perfect"),
+        ("controllers", "self-consumption"),
+        ("safety", "boxes"),
+        ("controllers", "idle"),
+    ]
+
+
 def test_with_a_folder_it_leaves_the_list_there_as_json(run: Run, tmp_path: Path) -> None:
     code, _, _ = run("components", "--output", str(tmp_path / "lists"))
 
