@@ -8,6 +8,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+import torch
 
 from energypilot.estimation._exam import ExamSettings, examine, marks
 from energypilot.estimation._problem import POLICIES
@@ -147,6 +148,14 @@ def test_the_exam_says_where_its_numbers_come_from(sat: Path) -> None:
 
     assert manifest["settings"]["repetitions"] == 2
     assert {"command", "commit", "clean", "versions", "duration_s", "frequency_ghz"} <= set(manifest)
+
+
+@pytest.mark.skipif(torch.cuda.is_available(), reason="this machine has the card")
+def test_without_the_card_it_fails_before_starting(tmp_path: Path) -> None:
+    with pytest.raises((AssertionError, RuntimeError), match="CUDA|NVIDIA"):
+        examine(ExamSettings(), tmp_path / "exam", where="cuda")
+
+    assert not (tmp_path / "exam").exists()
 
 
 @pytest.mark.parametrize("option", [("--days", "0"), ("--tries", "2"), ("--device", "tpu")])

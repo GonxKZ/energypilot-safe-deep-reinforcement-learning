@@ -8,10 +8,10 @@ import typer
 
 def main(
     folder: Annotated[Path, typer.Argument(help="Where the results go.")],
-    days: Annotated[int, typer.Option(min=1, help="Of a window.")] = 1,
+    days: Annotated[int, typer.Option(min=1, help="How many a window has.")] = 1,
     tries: Annotated[float, typer.Option(min=0.01, max=1, help="How often the control of the record does anything.")] = 0.2,
     repetitions: Annotated[int, typer.Option(min=1, help="Records, each with its own days.")] = 20,
-    seed: Annotated[int, typer.Option(min=0, help="Of the days and of what everybody tries.")] = 0,
+    seed: Annotated[int, typer.Option(min=0, help="It decides the days and what everybody tries.")] = 0,
     device: Annotated[Literal["cpu", "cuda"], typer.Option(help="Where the networks learn.")] = "cpu",
 ) -> None:
     """Ask every estimator what eight policies are worth, in a small problem where the truth can be computed."""

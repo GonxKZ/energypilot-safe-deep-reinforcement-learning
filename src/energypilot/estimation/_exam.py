@@ -116,6 +116,7 @@ def marks(answers: pl.DataFrame, truth: pl.DataFrame) -> pl.DataFrame:
 
 def examine(settings: ExamSettings, folder: Path, *, where: str = "cpu", tell: Callable[[str], object] = lambda _: None) -> None:
     """Leave in ``folder`` the truth, every answer, the signals behind them, the marks and where all of it comes from."""
+    torch.empty(0, device=where)  # without that card, better to fail now than after computing the truth
     folder.mkdir(parents=True, exist_ok=True)
     began, started, origin = perf_counter(), datetime.now().astimezone(), provenance.source()
     pace = provenance.Pace()
