@@ -71,7 +71,7 @@ class Shield:
 
     def reset(self, copies: Ints) -> None:
         self._log.reset(copies)
-        if copies.max() >= self._rows.size:  # more copies than ever: all of them begin
+        if copies.max(initial=-1) >= self._rows.size:  # more copies than ever: all of them begin
             self._remember(int(copies.max()) + 1)
         for memory in (self._rows, self._interventions, self._spent_kwh, self._overspent):
             memory[copies] = 0

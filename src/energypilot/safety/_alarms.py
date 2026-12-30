@@ -24,7 +24,7 @@ class AlarmLog:
         return tuple(chain.from_iterable(self._alarms))
 
     def reset(self, copies: Ints) -> None:
-        if copies.max() >= len(self._alarms):  # more copies than ever: all of them begin
+        if copies.max(initial=-1) >= len(self._alarms):  # more copies than ever: all of them begin
             self._alarms = [[] for _ in range(copies.max() + 1)]
             self._lasting = {}
         for n in copies:

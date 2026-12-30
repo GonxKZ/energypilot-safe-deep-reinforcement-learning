@@ -336,6 +336,15 @@ def test_a_reason_that_lasts_sounds_again_only_in_the_copy_that_begins_again() -
     assert [(alarm.copy, alarm.row) for alarm in layer.alarms] == [(0, FIRST_ROW), (1, FIRST_ROW)]
 
 
+def test_when_nobody_begins_nobody_forgets() -> None:
+    layer = shield()
+    guarded(overloaded(8.0), IDLE, layer)
+
+    layer.reset(np.array([], np.int64))
+
+    assert rows_of(layer, "residual") == [0, 1, 2]
+
+
 def test_it_forgets_the_communities_that_are_no_longer_there() -> None:
     layer = shield(budgets=SIX_HOURS, usual_interventions=0.05)
 
