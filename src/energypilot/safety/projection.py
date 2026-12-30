@@ -20,13 +20,14 @@ HUGE_KW = 1e4  # no home has a unit of ten megawatts, so a larger number is as g
 def project(
     requested_kw: Floats, limits: PowerLimits, *, deadline: bool, least_kw: Floats | None = None
 ) -> tuple[Floats, Floats]:
-    """Nearest admissible power [N, B, U] and the excess [N] that no power avoids.
+    """Nearest admissible power [N, B, U] and what it still exceeds the limits by [N].
 
     When not everything fits, the first to give way are the deadlines, only by what does not fit. Then, the connection:
     that is the excess. The equipment, never. If two limits contradict each other, the most rules over the least.
 
     ``least_kw`` [N, B, D] is what each charger needs to start. If less is left for one, it stops and the others share its
-    room, so everything that comes out of here flows.
+    room, so everything that comes out of here flows. A rule says which ones stop. When the homes have to consume, another
+    choice may exceed less.
     """
     # Numba takes a while to load, and whoever only lists the components does not need it.
     from energypilot.safety._nearest import nearest

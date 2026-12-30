@@ -113,7 +113,7 @@ La parte de las horas en que mandó la reserva hay que publicarla con cada resul
 En la fila que se decide, y para cualquier petición:
 
 - **Cada equipo recibe una potencia que puede cumplir.** No hay excepciones.
-- **Las casas y la comunidad no pasan de su límite.** Si no hay manera, `residual_kw` es mayor que cero y dice cuánto se pasan. Al comprar, eso solo ocurre cuando no se cabe ni con los aparatos parados y la batería dando todo lo que puede.
+- **Las casas y la comunidad no pasan de su límite sin que se sepa.** Si se pasan, `residual_kw` es mayor que cero y dice cuánto. Al comprar, eso solo ocurre cuando no se cabe ni con los aparatos parados y la batería dando todo lo que puede. Al verter hay otro caso, que se cuenta en [lo que no garantiza](#qué-no-garantiza).
 - **Lo que se manda circula.** Ningún cargador se queda con una potencia a la que no arranca.
 - **Siempre hay respuesta.** La búsqueda tiene un tope de vueltas, y suelen bastarle tres.
 
@@ -158,6 +158,6 @@ acumulado  = acumulado + exceso, entre 0 y most_accumulated
 precio     = proportional · exceso + integral · acumulado + derivative · (lo que ha subido el exceso)
 ```
 
-El precio nunca baja de cero. Solo con el término acumulado, que es la manera clásica, el gasto oscila alrededor del presupuesto; el proporcional lo amortigua ([Stooke, Achiam y Abbeel, 2020](https://arxiv.org/abs/2007.03964)). Cada red y cada presupuesto llevan su cuenta, y el estado se guarda con los puntos de control del entrenamiento.
+El precio nunca baja de cero. Solo con el término acumulado, que es la manera clásica, el gasto oscila alrededor del presupuesto; el proporcional lo amortigua ([Stooke, Achiam y Abbeel, 2020](https://arxiv.org/abs/2007.03964)). Cada red y cada presupuesto llevan su cuenta. `state` la da y `load_state` la recupera, para que un entrenamiento cortado siga por donde iba.
 
 Es parte del aprendizaje y no garantiza nada: lleva el gasto medio hacia el presupuesto, y no dice qué pasa en una semana concreta.
