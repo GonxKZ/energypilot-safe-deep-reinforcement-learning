@@ -31,7 +31,7 @@ class _Reader(yaml.SafeLoader):
         usual: Any = super()  # PyYAML does not say its types
         try:
             return usual.construct_object(node, deep)
-        except (yaml.YAMLError, RecursionError):
+        except yaml.YAMLError:
             raise
         except Exception as error:  # with !!bool maybe or the 30th of February, PyYAML lets out whatever went wrong inside
             what = reprlib.repr(node.value) if isinstance(node, yaml.ScalarNode) else "this"
