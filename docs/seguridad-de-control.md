@@ -13,7 +13,7 @@ Aquí se cuenta qué capas hay, qué cede cuando no cabe todo, cuándo pierde el
 | `projection` con `deadline` | Lo mismo, y además ningún aparato baja de la potencia mínima con la que aún llega a tiempo | [`deadline.yaml`](../configs/safety/deadline.yaml) |
 | `shield` | Proyecta, vigila al control y da el mando a otro cuando deja de fiarse de él | [`shield.yaml`](../configs/safety/shield.yaml) |
 
-La capa se elige en el archivo de la evaluación:
+La capa se elige en el archivo de la evaluación, copiando lo que pone en el de la tabla:
 
 ```yaml
 safety: { name: shield, settings: { most_distance_kw: 2.0 } }

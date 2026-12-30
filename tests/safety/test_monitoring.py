@@ -336,6 +336,15 @@ def test_a_reason_that_lasts_sounds_again_only_in_the_copy_that_begins_again() -
     assert [(alarm.copy, alarm.row) for alarm in layer.alarms] == [(0, FIRST_ROW), (1, FIRST_ROW)]
 
 
+def test_it_forgets_the_communities_that_are_no_longer_there() -> None:
+    layer = shield(budgets=SIX_HOURS, usual_interventions=0.05)
+
+    guarded(overloaded(8.0, 8.0), IDLE, layer)
+    guarded(overloaded(8.0), IDLE, layer)
+
+    assert [(alarm.signal, alarm.copy) for alarm in layer.alarms] == [("residual", 0)] * 3
+
+
 def test_a_community_whose_scenario_is_over_is_not_watched() -> None:
     bank = with_series(still_bank(scenarios=2, rows=4), load_kw=8.0, home_import_kw=5.0)
     bank = with_batteries(replace(bank, last_row=bank.first_row + np.array([2, 4])), start_kwh=np.ones((2, 1)))
