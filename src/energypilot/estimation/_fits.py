@@ -10,6 +10,7 @@ Each of them is a linear regression over some functions of state and action. The
 from collections.abc import Callable, Sequence
 from functools import reduce
 from math import sqrt
+from typing import cast
 
 import torch
 from torch import Generator, Tensor
@@ -56,7 +57,7 @@ def regress(data: Trajectories, proposals: Sequence[Tensor], basis: Basis, *, ri
     flat, usual = phi.flatten(0, 1), total.mean((0, 1))
     gram = flat.T @ flat
     gram.diagonal().add_(ridge)
-    factor: Tensor = torch.linalg.cholesky(gram)  # pyright: ignore[reportUnknownMemberType]
+    factor = cast("Tensor", torch.linalg.cholesky(gram))  # pyright: ignore[reportUnknownMemberType]
     now = torch.cholesky_solve(flat.T @ (total - usual).flatten(0, 1), factor).cpu()  # what one row gives
     left = torch.arange(rows, 0, -1, device=where)[:, None]
     found = list[Fit]()

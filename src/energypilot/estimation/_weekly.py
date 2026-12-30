@@ -1,5 +1,7 @@
 """An interval that counts calendar weeks, because the windows of the same week share weather and prices."""
 
+from typing import cast
+
 import torch
 from scipy.stats import t as student
 from torch import Tensor
@@ -7,8 +9,8 @@ from torch import Tensor
 
 def weeks_of(week: Tensor) -> tuple[Tensor, Tensor]:
     """Which calendar week every window belongs to, counted from zero, and how many windows each of them has."""
-    found: tuple[Tensor, Tensor, Tensor] = torch.unique(week, return_inverse=True, return_counts=True)  # pyright: ignore[reportUnknownMemberType]
-    return found[1], found[2]
+    found = torch.unique(week, return_inverse=True, return_counts=True)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    return cast("tuple[Tensor, Tensor, Tensor]", found)[1:]
 
 
 def weekly_interval(windows: Tensor, week: Tensor) -> tuple[float, float, float]:

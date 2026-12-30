@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import fields
 from itertools import product
 from math import log, pi
-from typing import Any
+from typing import Any, cast
 
 import torch
 from torch import Generator, Tensor
@@ -140,8 +140,7 @@ def along(data: Trajectories, q: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
 
 def listed(tensor: Tensor) -> list[Any]:
     """PyTorch does not say what is in the list that it gives."""
-    values: list[Any] = tensor.tolist()  # pyright: ignore[reportUnknownMemberType]
-    return values
+    return cast("list[Any]", tensor.tolist())  # pyright: ignore[reportUnknownMemberType]
 
 
 _policies: tuple[type[Policy], ...] = (Choices, Normal)
