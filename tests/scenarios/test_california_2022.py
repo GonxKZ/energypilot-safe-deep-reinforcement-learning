@@ -86,7 +86,16 @@ def test_there_is_a_free_day_before_and_another_after(data: Data, name: str) -> 
 
 
 PRINTS: dict[bool, dict[str, str]] = {  # with the published files or, if not, with the invented ones
-    False: {},
+    False: {
+        "train": "ae74d77c724f490e",
+        "train-varied": "0c4e072871902681",
+        "train-stages": "51a4015616fc27a4",
+        "validation": "d7feb21bfff8afd6",
+        "validation-varied": "4411fe7b632fb8cf",
+        "e0": "0f424378fcb9f1d4",
+        "e1": "d1a56009f0a695b5",
+        "e2": "7692d9fc1fc4f285",
+    },
     True: {},
 }
 
