@@ -1,4 +1,4 @@
-"""The check of the indicators catches the ones that mix the copies or explode."""
+"""The check of the indicators catches the ones that mix the copies, count what is over or explode."""
 
 from collections.abc import Callable
 from typing import Literal
@@ -36,6 +36,8 @@ def test_one_value_for_each_copy_is_fine_and_it_may_not_apply() -> None:
 
 ODD_VALUES: list[tuple[Callable[[Flows], Floats], str]] = [
     (lambda flows: flows.net_kw.mean((0, 2)) - flows.net_kw.mean(), "of a copy depends on the others"),
+    (lambda flows: flows.net_kw.sum((0, 2)), "of a copy depends on the others"),  # also after its scenario is over
+    (lambda flows: flows.step_hours * np.full(flows.live.shape[1], len(flows.live)), "of a copy depends on the others"),
     (lambda flows: flows.net_kw.mean((0, 2)) / 0.0, "is infinite"),
     (lambda flows: flows.net_kw.mean(0), "values for 4 copies"),
 ]

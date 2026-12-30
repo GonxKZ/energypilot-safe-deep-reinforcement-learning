@@ -72,8 +72,13 @@ def test_what_a_control_sees_is_measured_in_the_previous_row() -> None:
         sell=500 + rows,
         home_import_kw=600 + rows[:, None],
         community_import_kw=700 + rows,
+        home_export_kw=800 + rows[:, None],
+        community_export_kw=900 + rows,
     )
     bank = replace(bank, peak_price=np.array([4.81]), peak_floor_kw=np.array([2.5]), peak_share=np.array([0.2]))
+    # At 1 of its 5 kW this battery keeps 0.9 x 0.9 of each kWh; at full power, 0.8 x 0.9.
+    curve = np.array([[0.0, 0.2, 1.0], [1.0, 0.9, 0.8]])
+    bank = with_batteries(bank, efficiency_curve=curve, efficiency_scale=np.array([[0.9]]), wear_price=np.array([[0.07]]))
     simulator = simulator_of(bank)
     simulator.advance(order(), powers(battery=1.0))
 
@@ -89,11 +94,26 @@ def test_what_a_control_sees_is_measured_in_the_previous_row() -> None:
     assert view.last_net_kw.item() == 24.0 - 124.0 + 1.0
     assert (view.buy.item(), view.sell.item()) == (425.0, 525.0)
     assert (view.home_import_kw.item(), view.community_import_kw.item()) == (625.0, 725.0)
+    assert (view.home_export_kw.item(), view.community_export_kw.item()) == (825.0, 925.0)
     assert (view.peak_price.item(), view.peak_floor_kw.item(), view.peak_share.item()) == (4.81, 2.5, 0.2)
     assert view.period_rows_left.item() == 47
     battery = view.batteries
     assert (battery.stored_kwh.item(), battery.floor_kwh.item(), battery.full_kwh.item()) == pytest.approx((5.9, 1.0, 10.0))
-    assert (battery.power_kw.item(), battery.efficiency.item()) == (5.0, 0.81)
+    assert (battery.power_kw.item(), battery.efficiency.item(), battery.wear_price.item()) == pytest.approx((5.0, 0.72, 0.07))
+
+
+def test_a_control_sees_what_each_device_is_and_what_was_declared() -> None:
+    bank = with_devices(still_bank(), export_kw=np.array([[[3.0, 0.5]]]), efficiency=np.array([[[0.8, 0.9]]]))
+    bank = with_session(bank, first=24, rows=5, declared=6, arrival=10.0, target=30.0)
+
+    devices = simulator_of(bank).view().devices
+
+    assert devices.plugged.tolist() == [[[True, False]]]
+    assert devices.rows_left.tolist() == [[[6, 0]]]
+    assert (devices.stored_kwh.tolist(), devices.target_kwh.tolist()) == ([[[10.0, 0.0]]], [[[30.0, 0.0]]])
+    assert (devices.capacity_kwh.tolist(), devices.efficiency.tolist()) == ([[[40.0, 2.0]]], [[[0.8, 0.9]]])
+    assert (devices.import_kw.tolist(), devices.export_kw.tolist()) == ([[[7.0, 2.0]]], [[[3.0, 0.5]]])
+    assert devices.least_kw.tolist() == [[[1.4, 0.0]]]
 
 
 def test_a_view_does_not_change_when_the_simulator_goes_on() -> None:

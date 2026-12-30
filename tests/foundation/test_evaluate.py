@@ -1,6 +1,8 @@
 """``evaluate`` plays the controls and the bounds of a configuration with the same rows, layer and prices."""
 
 import json
+from dataclasses import replace
+from importlib import import_module
 from pathlib import Path
 
 import numpy as np
@@ -59,18 +61,49 @@ def test_there_is_a_value_for_every_control_scenario_and_indicator(written: Path
 
 
 def test_the_values_are_those_of_each_control_alone_by_home_and_week(written: Path) -> None:
-    _, bank, scores = played(written)
+    config, bank, _ = played(written)
+    days = np.array([2, 1, 2])  # the second scenario ends before, and waits for the others
+    bank = replace(bank, last_row=bank.first_row + 24 * days)
     rule = Choice(name="self-consumption", settings={"charge": "flat-out"}).make("energypilot.controllers")
     trace = run_episodes(BatchSimulator(bank, NoForecast(), 3), rule, Choice(name="boxes").make("energypilot.safety"))
     used = ServiceBudgets().costs(trace).sum(0).mean(1)
 
-    def told(metric: str) -> list[float]:
-        return scores.filter(pl.col("method").str.contains("flat-out"), metric=metric)["value"].to_list()
+    scores = evaluate(config, bank).filter(pl.col("method").str.contains("flat-out"))
 
-    assert told("cost") == pytest.approx((bill(trace, bank).mean(1) * 7 / 2).tolist())
-    assert told("service_kwh") == pytest.approx((used[:, 0] * 7 / 2).tolist())
-    assert told("request_kwh") == pytest.approx((used[:, 1] * 7 / 2).tolist())
+    def told(metric: str) -> list[float]:
+        return scores.filter(metric=metric)["value"].to_list()
+
+    assert told("cost") == pytest.approx((bill(trace, bank).mean(1) * 7 / days).tolist())
+    assert told("service_kwh") == pytest.approx((used[:, 0] * 7 / days).tolist())
+    assert told("request_kwh") == pytest.approx((used[:, 1] * 7 / days).tolist())
     assert max(told("request_kwh")) > 0
+
+
+def test_the_seed_of_the_configuration_reaches_the_control_and_the_table(written: Path, offer: Offer) -> None:
+    offer(
+        "controllers",
+        "dice.py",
+        """
+from energypilot.controllers.idle import Idle
+from energypilot.registry import Component, Settings
+
+SEEDS = []
+
+class Dice(Idle):
+    name = "dice"
+
+    def reset(self, copies, seed):
+        SEEDS.append(seed)
+
+COMPONENT = Component("dice", Settings, lambda _: Dice())
+""",
+    )
+    written.write_text(CONFIG.replace("name: idle", "name: dice") + "seed: 7")
+
+    _, _, scores = played(written)
+
+    assert import_module("energypilot.controllers.dice").SEEDS == [7]
+    assert scores["seed"].unique().to_list() == [7]
 
 
 def test_a_bound_plays_the_plan_of_its_oracle(written: Path, offer: Offer) -> None:
